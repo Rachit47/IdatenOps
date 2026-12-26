@@ -1,6 +1,6 @@
 -- IdatenOps: Complete End-to-End Multi-Tenant SaaS Schema
 -- Canonical fresh-install schema equivalent to:
---   IdatenOps_schema
+--   IdatenOps schema (original single-retailer baseline)
 --   + Migration 001 (multi-tenant, 5-identity auth, flexible permissions, AI governance)
 --   + Migration 002 (customer portal, controlled comms, 2-level memory, ingestion jobs, BI indexes)
 --   + Migration 003 (policy audience, chunk provenance, vector_index_registry, publish control,
@@ -13,8 +13,6 @@
 -- Scope: 45 InnoDB tables (utf8mb4_0900_ai_ci).
 --        Shared global catalog: vehicle_models (no tenant_id).
 --        All dealership operational tables: tenant_id NOT NULL with composite tenant-aware UNIQUE keys.
--- Run ONLY against a fresh disposable/target database. For upgrading an existing Phase 9 database,
--- use migrations 001 -> 002 -> 003 in sequence after taking a full mysqldump backup.
 
 CREATE DATABASE IF NOT EXISTS IdatenOps
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
