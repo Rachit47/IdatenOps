@@ -1,4 +1,3 @@
-
 """Typed agent tool for retrieving lead activity history."""
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,7 +10,7 @@ from idatenops.leads.lead_service import get_lead_activity_history
 class LeadActivityHistoryInput(BaseModel):
     """Validated input for the lead activity history tool."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     lead_id: int = Field(gt=0, description="ID of the lead to investigate")
     limit: int = Field(

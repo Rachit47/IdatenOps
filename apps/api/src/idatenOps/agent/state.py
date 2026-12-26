@@ -1,22 +1,9 @@
+"""Compatibility import for the privacy-safe Agent Savitar graph state."""
+from idatenops.agent.checkpoint_state import (
+    ActivityEvidenceReference,
+    SavitarCheckpointState,
+)
 
-"""State definition for Agent Savitar workflows."""
+SavitarState = SavitarCheckpointState
 
-from typing import NotRequired, TypedDict
-
-
-class SavitarState(TypedDict):
-    """Data passed between Agent Savitar's workflow nodes."""
-
-    lead_id: int
-
-    status: NotRequired[str]
-
-    activity_evidence: NotRequired[list[dict[str, object]]]
-
-    tool_calls: NotRequired[int]
-
-    errors: NotRequired[list[str]]
-
-    intent_classification: NotRequired[dict[str, object]]
-
-    route: NotRequired[str]
+__all__ = ["ActivityEvidenceReference", "SavitarCheckpointState", "SavitarState"]

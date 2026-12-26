@@ -1,30 +1,21 @@
 # Idaten Ops
 
-## AI-assisted workflow for pre-owned automotive retail.
+## AI-assisted operating platform for pre-owned automotive retail.
 
 **Tagline:** Recover missed leads. Make every next step count.
 
-Idaten Ops is an internal workspace for preowned-car sales teams. It helps staff review overdue buyer enquiries, check vehicle and appointment details, and act on the right follow-up.
+Idaten Ops is a multi-tenant backend platform for pre-owned car dealerships. It brings dealership operations, a customer-facing portal, an owner command centre, and its controlled AI assistant — **Agent Savitar** — onto one shared source of truth.
 
-Its AI agent, **Agent Savitar**, reads the lead history, checks current business records, looks up the relevant sales procedure, and proposes one specific action:
+Agent Savitar helps dealerships handle overdue enquiries, investigate buyer history, check inventory and appointment slots, retrieve approved procedures, and prepare structured actions. Depending on the dealership's configured autonomy rules, low-risk routine steps can run automatically within fixed backend boundaries, while sensitive actions wait for human approval:
 
-- **Create a follow-up task** for a salesperson, such as checking whether the buyer wants to consider another vehicle.
-- **Propose a test-drive booking** when the buyer has clearly asked for a test drive and a valid vehicle, salesperson, and time slot are available.
+- **Internal follow-up tasks** assigned to dealership staff to review a lead or contact a buyer.
+- **Test-drive bookings** when the buyer has clearly requested a drive, contact is permitted, and a valid vehicle, salesperson, and time slot are available.
+- **Customer assistance** using only published vehicles and approved customer-facing dealership information.
+- **Controlled communications** through approved official channels (`whatsapp_business`, `email`, `sms`, `in_app`) when the workflow is enabled and the customer has consented.
 
-A follow-up task is an internal work item assigned to a salesperson. It does not place a call or send a message. An operator must approve an agent proposal before it changes business records. The backend checks the latest data, performs the approved action, and records what happened. Savitar does not contact customers.
+A follow-up task is an internal work item assigned to a team member; it does not place a call or send a message by itself. Sensitive agent proposals require human approval before changing business records. The backend rechecks the latest database state, runs the approved change inside a transaction, and records what happened.
 
-This is not a public car marketplace or a full dealership management system. Demo leads, buyers, staff, listings, and bookings are generated sample data. Vehicle specifications may use cited manufacturer sources; sample listing prices and stock status are not live market data.
-
-<!-- ## 1. Main screens
-
-1. **Lead Recovery Dashboard:** Overdue leads, assigned salesperson, lead status, last activity, contact restrictions, pending proposals, and open tasks.
-2. **Lead Review:** Buyer preferences and history, vehicle details, related sales-procedure evidence, Savitar's proposed action, and approve/reject controls.
-3. **Agent Trace:** The ordered steps Savitar ran, including tool calls, records checked, procedure passages found, decisions, errors, and action results. It shows recorded steps, not hidden model reasoning.
-4. **Agent Activity:** Actions and decisions that actually occurred, including approvals, task creation, bookings, cancellations, vehicle checkout/return, and recorded outcomes. Each relevant item links to its agent trace.
-5. **Vehicle Inventory:** Search and filter listings, view condition and inspection status, and compare suitable alternatives.
-6. **Test Drive Schedule:** Available slots, bookings, assigned salesperson, customer-confirmation record, appointment status, vehicle checkout/return, and overdue alerts. -->
-
-The operator can check inventory and create a booking manually. Agent Savitar uses the same backend rules and records, so its results cannot bypass the rules used by the operator.
+Demo leads, buyers, staff, listings, and bookings are generated sample data. Vehicle specifications may cite manufacturer sources; sample listing prices and stock status are not live market data.
 
 ## 1. Functional Requirements
 
@@ -36,7 +27,7 @@ The operator can check inventory and create a booking manually. Agent Savitar us
 | `FR-02` | Agent Savitar shall investigate eligible leads using lead history, contact permissions, existing tasks, inventory records, and relevant sales procedures. |
 | `FR-03` | The agent shall propose an internal follow-up task or a test-drive booking supported by recorded evidence. |
 | `FR-04` | Each proposal shall include its supporting facts and applicable procedure references. |
-| `FR-05` | An operator shall be able to approve or reject every agent-proposed action. |
+| `FR-05` | An authorized dealership user shall be able to approve or reject every agent-proposed action that requires human review. |
 | `FR-06` | The backend shall revalidate the relevant business records before executing an approved action. |
 | `FR-07` | The system shall reject stale or conflicting proposals and display the reason. |
 | `FR-08` | The system shall record action outcomes and associate them with the relevant agent trace. |
@@ -46,7 +37,7 @@ The operator can check inventory and create a booking manually. Agent Savitar us
 
 | ID      | Requirement |
 |:--------|:------------|
-| `FR-10` | The system shall allow an operator to create a test-drive booking manually using the same business validation rules as agent-proposed bookings. |
+| `FR-10` | The system shall allow authorized staff to create a test-drive booking manually using the same business validation rules as agent-proposed bookings. |
 | `FR-11` | The system shall permit a test-drive proposal only when recorded inbound activity clearly establishes the buyer's request. |
 | `FR-12` | The system shall require contact permission to be `permitted` before proposing a test-drive booking. |
 | `FR-13` | The system shall validate the vehicle's location, availability, and inspection status, as well as the salesperson's eligibility and location, before booking. |
@@ -65,7 +56,7 @@ The operator can check inventory and create a booking manually. Agent Savitar us
 |:--------|:------------|
 | `FR-22` | The system shall record observable agent execution events, including tool calls, retrieval results, decisions, failures, and action outcomes. |
 | `FR-23` | The system shall associate proposals and their execution outcomes with the relevant agent run and trace. |
-| `FR-24` | The system shall record approvals, rejections, and important business changes with their actor, outcome, and timestamp. |
+| `FR-24` | The system shall record approvals, rejections, and important business changes with their actor identity (`human`, `ai_agent`, or `system`), outcome, and timestamp. |
 | `FR-25` | The system shall distinguish proposed actions from actions that were actually executed. |
 
 ### 1.4 Knowledge and Failure Handling Requirements
@@ -78,19 +69,35 @@ The operator can check inventory and create a booking manually. Agent Savitar us
 | `FR-29` | The system shall prevent failed validation or execution from being reported as a successful business action. |
 | `FR-30` | The system shall keep database-backed workspace functions usable when agent-specific dependencies fail, provided the database and required backend components remain available. |
 
-<!-- ### Booking lifecycle and recorded outcomes
+### 1.5 Accounts, Permissions, and Multi-Tenancy
 
-- `scheduled`: The internal appointment slot is reserved. Customer confirmation remains `not_recorded` until staff records it.
-- `checked_out`: Staff has recorded that the vehicle physically left for the test drive.
-- `returned`: Staff has recorded the vehicle's actual return time. The vehicle cannot be released for another test drive until its return is recorded and no other hold applies.
-- `completed`: Staff has recorded the test-drive outcome, and the vehicle return has been recorded where checkout occurred.
-- `cancelled`: Staff has cancelled the booking before checkout and recorded the reason.
-- `no_show`: Staff has explicitly recorded a no-show after the appointment slot has ended. The system never infers a no-show from elapsed time alone.
+| ID      | Requirement |
+|:--------|:------------|
+| `FR-31` | The platform shall support five primary identity types: `platform_admin`, `dealership_owner`, `dealership_admin`, `customer`, and `ai_agent` / `system`. |
+| `FR-32` | Dealership employees shall receive flexible permission sets, team assignments, and location assignments instead of mandatory fixed job-title roles. |
+| `FR-33` | Every dealership operational record, session, memory entry, and audit event shall be scoped to a tenant (`tenant_id`). A user from one dealership shall never access another dealership's records. |
+| `FR-34` | AI agents shall run under dedicated identities with scoped capabilities and shall never impersonate a human user or approve their own restricted actions. |
+| `FR-35` | Dealership owners and administrators shall be able to pause, resume, or restrict specific automation workflows and adjust allowed autonomy levels within platform safety limits. |
 
-If a checked-out vehicle passes its expected return time, the schedule displays **Return overdue**. The vehicle remains unavailable until staff records its actual return.
+### 1.6 Customer Portal and Controlled Communications
 
-If an appointment slot ends without a recorded outcome, the schedule displays **Appointment outcome unresolved**. This status does not imply a no-show.
--->
+| ID      | Requirement |
+|:--------|:------------|
+| `FR-36` | Customers shall be able to register, sign in, manage their profile and contact preferences, browse published available vehicles, save and compare vehicles, submit enquiries, view their own bookings and notifications, upload documents, and contact support. |
+| `FR-37` | Customers shall access only their own records and dealership-published data. Internal lead scores, private notes, agent traces, staff records, and internal policies shall never be exposed to customers. |
+| `FR-38` | Vehicle listings shall default to unpublished (`is_published = FALSE`) until explicitly published by dealership staff. |
+| `FR-39` | Customer-facing AI shall answer only from published inventory and approved `customer_public` or `both` policy documents, and shall escalate requests involving discounts, financing promises, or missing evidence. |
+| `FR-40` | Outbound customer messages shall pass through a provider-independent layer supporting official `whatsapp_business`, `email`, `sms`, and `in_app` providers, enforcing templates, customer consent, opt-outs, idempotency, delivery status, retry handling, and admin escalation. |
+
+### 1.7 Assistant Interface, Voice, and Reporting
+
+| ID      | Requirement |
+|:--------|:------------|
+| `FR-41` | Agent Savitar shall map natural-language and transcribed voice commands onto a fixed allowlist of structured commands and safe UI navigation events, never executing model-generated HTML, JavaScript, SQL, or shell commands. |
+| `FR-42` | The backend shall stream workflow progress via Server-Sent Events (SSE) so clients can display active steps, findings, evidence references, proposals, and completion or failure states. |
+| `FR-43` | Voice interaction shall use a provider-independent contract (supporting English and Hinglish) where voice transcripts never act as proof of identity and sensitive actions still require authenticated sessions and explicit confirmation. |
+| `FR-44` | The platform shall maintain two levels of controlled memory (`session` and `business`), scoped by tenant and user, inspectable and soft-deletable, excluding secrets and hidden reasoning. |
+| `FR-45` | Owner Command Centre and business report endpoints shall calculate operational KPIs (leads, conversion, ageing, test drives, task workload, pending proposals, and workflow health) deterministically using SQL, never via an LLM. |
 
 ## 2. Non-Functional Requirements
 
@@ -99,9 +106,11 @@ If an appointment slot ends without a recorded outcome, the schedule displays **
 | ID      | Requirement |
 |:--------|:------------|
 | `NFR-01` | The agent shall access business data through explicitly defined tools and shall not execute arbitrary SQL generated by the language model. |
-| `NFR-02` | Agent-proposed business actions shall require human approval and backend validation before execution. |
+| `NFR-02` | Sensitive agent-proposed business actions shall require human approval and backend validation before execution. |
 | `NFR-03` | Secrets, credentials, and hidden model reasoning shall not be stored in agent traces or application logs. |
-| `NFR-04` | Retrieved documents and lead notes shall be treated as untrusted content and shall not override tool permissions or business rules. |
+| `NFR-04` | Retrieved documents, customer messages, and lead notes shall be treated as untrusted content and shall not override tool permissions or business rules. |
+| `NFR-19` | Tenant IDs supplied by untrusted clients shall never override the authenticated user's authorized tenant scope. |
+| `NFR-20` | Customer-facing AI and policy retrieval shall enforce audience boundaries (`customer_public` / `both` vs `internal`) in both vector search and authoritative MySQL queries. |
 
 ### 2.2 Reliability and Data Integrity
 
@@ -119,6 +128,7 @@ If an appointment slot ends without a recorded outcome, the schedule displays **
 | `NFR-09` | Agent execution records shall identify the relevant run, event sequence, outcome, and available error details. |
 | `NFR-10` | Logs and traces shall contain concise, safe summaries rather than secrets or hidden model reasoning. |
 | `NFR-11` | The system shall distinguish proposed, approved, rejected, failed, stale, and successfully executed actions wherever applicable. |
+| `NFR-21` | Audit records shall clearly separate human actions, AI agent actions, and automated system jobs, carrying correlation and request identifiers. |
 
 ### 2.4 Maintainability and Architecture
 
@@ -127,82 +137,85 @@ If an appointment slot ends without a recorded outcome, the schedule displays **
 | `NFR-12` | The backend shall remain a modular monolith with clearly defined business capabilities and controlled dependencies. |
 | `NFR-13` | Business validation and transaction logic shall reside in backend business services rather than being duplicated across API routes, agent prompts, and MCP tools. |
 | `NFR-14` | The application shall use configuration for environment-specific settings and shall not require committed secrets. |
-| `NFR-15` | Core business rules and critical failure paths shall be covered by automated tests. |
+| `NFR-15` | Core business rules, tenant isolation, and critical failure paths shall be covered by automated tests. |
+| `NFR-22` | Model providers, communication channels, and document storage adapters shall sit behind replaceable interfaces so local and cloud backends can be swapped without changing business rules. |
 
 ### 2.5 Usability and Demonstrability
 
 | ID      | Requirement |
 |:--------|:------------|
-| `NFR-16` | The workspace shall present proposal evidence, approval decisions, and execution outcomes in a form that an operator can review. |
-| `NFR-17` | Validation failures and booking conflicts shall provide a clear reason that helps the operator decide what to do next. |
-| `NFR-18` | The project shall support a repeatable local demonstration using generated sample data and documented setup instructions. |
+| `NFR-16` | Responses shall present proposal evidence, approval decisions, and execution outcomes in a clear, structured form for review. |
+| `NFR-17` | Validation failures and booking conflicts shall provide a clear reason that helps the user decide what to do next. |
+| `NFR-18` | The project shall support a repeatable local setup using generated sample data, versioned migrations, and documented verification steps. |
 
 ## 3. Scope
 
-### Included in the first release
+### Included in the backend
 
-- A local operations workspace with six screens: Lead Recovery Dashboard, Lead Review, Agent Trace, Agent Activity, Vehicle Inventory, and Test Drive Schedule.
-- Lead history, overdue-lead recovery, inventory search, internal follow-up tasks, and test-drive booking.
-- Human approval for every action proposed by Agent Savitar.
-- Trace records, activity history, and audit records for important changes.
-- Sample sales-procedure documents with source and section references.
-- Repeatable synthetic data and tests covering normal workflows and important failure cases.
+- **Dealership & SaaS foundation:** multi-tenant isolation, 5 primary identities, flexible permission sets, teams, branch locations, JWT/refresh-session auth, password resets, invitations, and audit logs.
+- **CRM, inventory, tasks, and test drives:** prospects, leads, notes, duplicate checks, vehicles and media metadata, draft-first publishing, internal follow-up tasks, test-drive slots, concurrency-safe bookings, checkout/return tracking, and overdue alerts.
+- **Customer portal & communications:** customer self-service REST APIs, saved/compared vehicles, document uploads with traversal-safe storage and SHA-256 verification, support conversations, and official provider-independent messaging (`whatsapp_business`, `email`, `sms`, `in_app`) with consent and opt-out enforcement.
+- **Agent Savitar & RAG:** deterministic LangGraph workflows, read-only typed MCP server/client, capability registry, 3-level configurable autonomy with non-overridable safety floor, 2-level memory, restricted customer-facing AI, MySQL-authoritative policy versioning, ChromaDB v2 metadata filtering, and policy reconciliation/re-indexing.
+- **Assistant contracts & BI:** allowlisted visual UI commands, 14-event SSE stream, English/Hinglish voice command contract, Owner Command Centre with workflow kill switches, deterministic SQL-backed KPI reports, and evaluation harnesses.
 
-### Excluded from the first release
+### Out of scope
 
-- Public marketplace features, buyer accounts, self-service booking, payments, and financing.
-- Outbound calls, email, SMS, WhatsApp, customer notifications, and external calendar integrations.
-- Licence verification, gate passes, GPS tracking, and integration with a live dealership system.
-- Multi-tenant hosting, production authentication, multiple autonomous agents, and separately deployed business microservices.
-- Claims of increased sales or reduced operating costs without evidence from a measured live trial.
+- Payments, financing underwriting, insurance sales, and live DMS/ERP integrations.
+- Unofficial WhatsApp automation, cold outreach, licence verification, gate passes, and GPS tracking.
+- Always-on microphones or wake-word listeners.
+- Frontend web screens (the backend exposes stable REST, SSE, UI-command, and voice contracts ready for a web client).
+- Claims of live business ROI or live model accuracy before measured runs against real services and data.
 
 ## 4. Architecture
 
-Idaten Ops uses a modular monolith architecture. The web application communicates with one FastAPI backend, which contains the business capabilities, agent workflow, knowledge retrieval, and audit functionality.
+Idaten Ops uses a modular monolith architecture. All four experiences — the **Dealership Workspace**, **Customer Portal**, **Owner Command Centre**, and **Agent Savitar** — talk to one FastAPI backend and share one MySQL 8.0.19+ database. Modules are clear logical boundaries inside a single deployable application, not separate microservices.
 
-The backend modules share one MySQL database and run as a single application. They are logical business and technical boundaries, not separately deployed microservices.
+Agent Savitar accesses business data through typed, read-only MCP tools and a fixed capability registry. It never generates arbitrary SQL or bypasses service-layer rules. Configurable autonomy controls decide whether a low-risk action executes directly under deterministic checks or waits for human approval inside the transactional approval service.
 
-Agent Savitar accesses business data through typed MCP tools. These tools expose approved read operations and do not provide arbitrary SQL access. Business services remain responsible for validation and data changes. The approval flow executes proposed actions only after human approval and a fresh validation of the relevant records.
-
-Chroma supports procedure retrieval, while the authoritative procedure content and metadata remain in the application’s source documents and database. The agent trace records observable execution steps without storing hidden model reasoning.
+ChromaDB stores searchable vector representations tagged with `tenant_id`, `audience`, and provenance metadata. MySQL remains the single source of truth for policy status, effective dates, audience visibility, and chunk text; every retrieved candidate is re-verified against MySQL before becoming evidence.
 
 ### High-level Architecture
 
 ```mermaid
 flowchart TB
-    OP["Sales Operator"] --> UI["Web App<br/>React + TypeScript"]
-    UI --> API["FastAPI"]
+    CUST["Customer"] --> PORTAL["Customer Portal API<br/>/api/v1/customer/*"]
+    STAFF["Owner / Admin / Staff"] --> WS["Workspace, Owner & BI API<br/>/api/v1/*"]
+    STAFF --> ASST["Savitar Command, SSE & Voice<br/>/api/v1/assistant/*"]
 
-    subgraph APP["Idaten Ops Backend - Modular Monolith"]
-        API --> REC["Lead Recovery"]
-        API --> SVC["Business Services<br/>Leads, Inventory, Follow-ups, Test Drives"]
-        API --> APPROVE["Approval and Execution"]
+    subgraph APP["Idaten Ops Backend - Modular Monolith (FastAPI)"]
+        PORTAL --> AUTH["Auth, 5 Identities,<br/>Permissions & Tenancy"]
+        WS --> AUTH
+        ASST --> AUTH
 
-        REC --> AGENT["LangGraph Workflow<br/>Agent Savitar"]
+        AUTH --> SVC["Shared Business Services<br/>Dealerships, CRM, Inventory, Tasks,<br/>Test Drives, Comms, Reports, Audit"]
+        SVC --> APPROVE["Approval & Execution Service"]
+
+        ASST --> AGENT["LangGraph Workflow<br/>Agent Savitar + Capability Registry<br/>+ Autonomy Policy + 2-Level Memory"]
         AGENT <--> MCPCLIENT["MCP Client"]
         MCPCLIENT <--> MCPSERVER["MCP Server<br/>Typed Read-only Tools"]
         MCPSERVER --> SVC
 
-        AGENT --> RAG["RAG Retrieval"]
-        AGENT --> TRACE["Agent Run and Trace Recorder"]
-
+        AGENT --> RAG["RAG Retrieval &<br/>MySQL Verification"]
+        AGENT --> TRACE["Agent Run & Trace Recorder"]
         APPROVE --> SVC
     end
 
-    SVC --> DB[("MySQL")]
+    SVC --> DB[("MySQL 8.0.19+<br/>45 InnoDB Tables")]
     TRACE --> DB
 
-    RAG <--> VDB[("Chroma Vector Store")]
-    DOCS["Sales SOP Documents"] --> INGEST["Document Chunking and Embeddings"]
+    RAG <--> VDB[("ChromaDB<br/>v2 Tenant + Audience Metadata")]
+    DOCS["Policy Source Files"] --> INGEST["Parsing, Chunking &<br/>Embeddings Pipeline"]
+    INGEST --> DB
     INGEST --> VDB
 
-    AGENT <--> LLM["LLM Provider"]
+    AGENT <--> LLM["LLM Provider<br/>(Ollama / Configurable)"]
+    SVC --> COMMS["Official Providers<br/>WhatsApp Cloud / SMTP TLS"]
 
     classDef user fill:#e8f0fe,stroke:#5478b8,color:#172b4d
     classDef agent fill:#f1e8ff,stroke:#8a63c7,color:#30204b
     classDef storage fill:#e5f4e8,stroke:#529568,color:#173d22
-    class OP,UI user
-    class AGENT,MCPCLIENT,MCPSERVER,RAG agent
+    class CUST,STAFF user
+    class AGENT,MCPCLIENT,MCPSERVER,RAG,ASST agent
     class DB,VDB storage
 ```
 
@@ -244,395 +257,143 @@ flowchart TD
     Q -- "No" --> S
 ```
 
-## 5. Repository structure
+### Booking lifecycle and recorded outcomes
+
+- `scheduled`: Appointment slot is reserved. Customer confirmation stays `not_recorded` until recorded.
+- `checked_out`: Staff has recorded that the vehicle physically left for the test drive.
+- `returned`: Staff has recorded the actual return time. The vehicle stays unavailable until return is recorded and no other hold applies.
+- `completed`: Staff has recorded the outcome, and vehicle return is recorded where checkout occurred.
+- `cancelled`: Booking was cancelled before checkout with a recorded reason.
+- `no_show`: Staff explicitly recorded a no-show after the slot ended. The system never infers a no-show from elapsed time alone.
+
+If a checked-out vehicle passes its expected return time, the system raises **Return overdue**. If a slot ends without a recorded outcome, it remains **Appointment outcome unresolved**.
+
+## 5. Repository Structure
 
 ```text
 IdatenOps/
-├── apps/
-│   ├── api/
-│   │   ├── pyproject.toml
-│   │   ├── src/idatenOps/
-│   │   │   ├── main.py
-│   │   │   ├── api/            # FastAPI routes and Pydantic schemas
-│   │   │   ├── leads/          # Lead records, activity, eligibility
-│   │   │   ├── lead_recovery/  # Overdue queue and recovery use case
-│   │   │   ├── inventory/      # Listings, readiness, alternatives
-│   │   │   ├── follow_ups/     # Follow-up task rules and actions
-│   │   │   ├── test_drives/    # Slots, bookings, checkout and return
-│   │   │   ├── agent/          # Agent Savitar and LangGraph workflow
-│   │   │   ├── mcp/            # MCP server and typed tool definitions
-│   │   │   ├── knowledge/      # Procedure ingestion and retrieval
-│   │   │   ├── audit/          # Activity, audit, and trace persistence
-│   │   │   ├── workspace/      # Dashboard and schedule read queries
-│   │   │   └── infrastructure/ # Settings, database, model adapter, logging
-│   │   └── tests/
-│   │       ├── unit/
-│   │       ├── integration/
-│   │       └── evaluation/
-│   └── web/
-│       └── src/                # Pages, UI components, API client
-├── data/
-│   ├── reference/              # Vehicle specification sources
-│   └── generated/              # Repeatable sample data
-├── knowledge/policies/         # Sample sales-procedure documents
-├── scripts/                    # Seed data and build the procedure index
-├── docs/                       # Project notes and evaluation results
-└── .env
+├── apps/api/
+│   ├── pyproject.toml
+│   ├── data/knowledge_base/    # Sample sales-procedure documents (RAG corpus)
+│   ├── src/idatenops/
+│   │   ├── main.py             # FastAPI app composition root
+│   │   ├── api/                # Shared routes + versioned /api/v1/ routers
+│   │   ├── auth/               # 5 identities, JWT/sessions, flexible permissions
+│   │   ├── tenancy/            # Tenant context and FastAPI isolation guards
+│   │   ├── dealerships/        # Tenants, settings, locations, teams
+│   │   ├── leads/              # Prospects, leads, notes, activity history
+│   │   ├── lead_recovery/      # Overdue-lead models and recovery helpers
+│   │   ├── inventory/          # Models, listings, media, draft-first publishing
+│   │   ├── follow_ups/         # Internal tasks and contact-permission rules
+│   │   ├── test_drives/        # Slots, eligibility, bookings, checkout/return
+│   │   ├── actions/            # Transactional human proposal approval service
+│   │   ├── customer_portal/    # Self-service portal & safe document storage
+│   │   ├── communications/     # Consent-aware official channel engine
+│   │   ├── assistant/          # Allowlisted UI commands, SSE stream, voice contract
+│   │   ├── owner/              # Owner Command Centre & workflow kill switches
+│   │   ├── reports/            # Deterministic SQL-backed KPI reports
+│   │   ├── agent/              # Agent Savitar, LangGraph, autonomy, memory, customer AI
+│   │   ├── mcp/                # Read-only MCP server, client, and security guards
+│   │   ├── knowledge/          # Ingestion, ChromaDB v2, retrieval, reconciliation
+│   │   ├── audit/              # Audit events and safe agent trace recording
+│   │   ├── evaluation/         # Savitar intelligence, workflow, and RAG eval suites
+│   │   └── infrastructure/     # Settings, DB pool, LLM providers, logging, errors
+│   └── tests/
+│       ├── unit/               # Capability-mirrored unit & security tests
+│       ├── integration/        # Live MySQL, Ollama, and MCP integration tests
+│       └── evaluation/         # Fixed AI & RAG evaluation test suites
+├── db/
+│   ├── README.md               # Fresh-install vs upgrade guide
+│   ├── schema/                 # Canonical 45-table IdatenOps_schema_complete.sql
+│   ├── migrations/             # Reversible upgrade scripts (001–003 + rollbacks)
+│   ├── queries/                # Diagnostic SQL queries
+│   ├── seed/                   # Synthetic demo dataset and load scripts
+│   └── reference/              # Archived v1 single-retailer reference schema
+├── docs/                       # SDD, migration proposal, test-data & policy docs
+└── README.md
 ```
 
-## 6. Database Design
+## 6. Database and Vector Design
+
+The canonical MySQL 8.0.19+ schema ([IdatenOps_schema_complete.sql](file:///C:/Users/DELL/Desktop/IdatenOps/db/schema/IdatenOps_schema_complete.sql)) contains **45 InnoDB tables** (`utf8mb4_0900_ai_ci`). All dealership operational tables carry `tenant_id NOT NULL` with composite tenant-aware unique keys (for example `(tenant_id, stock_number)`, `(tenant_id, lead_code)`, `(tenant_id, document_code, version_label)`), while `vehicle_models` stays a shared global catalog. LangGraph's `PyMySQLSaver.setup()` creates its own checkpoint tables when live checkpointing is enabled.
 
 ```mermaid
 erDiagram
-    sales_leads {
-        bigint lead_id PK
-        varchar(32) lead_code UK
-        bigint prospect_id FK
-        bigint location_id FK
-        bigint assigned_team_member_id FK
-        bigint primary_listing_id FK
-        varchar(32) lead_source
-        varchar(32) stage
-        decimal(12,2) requested_budget_min
-        decimal(12,2) requested_budget_max
-        varchar(80) requested_make
-        varchar(100) requested_model
-        varchar(32) requested_body_type
-        varchar(24) requested_fuel_type
-        varchar(24) requested_transmission
-        varchar(32) purchase_timeframe
-        datetime(3) next_follow_up_at
-        datetime(3) last_contact_at
-        datetime(3) closed_at
-        varchar(300) closed_reason
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    agent_runs {
-        bigint agent_run_id PK
-        char(36) run_uuid UK
-        varchar(40) run_type
-        varchar(24) run_status
-        varchar(100) initiated_by
-        varchar(80) model_provider
-        varchar(120) model_name
-        int candidate_count
-        int proposal_count
-        int prompt_tokens
-        int completion_tokens
-        decimal(12,8) estimated_cost_usd
-        int duration_ms
-        json result_summary
-        varchar(80) error_code
-        varchar(500) error_summary
-        datetime(3) started_at
-        datetime(3) completed_at
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    prospects {
-        bigint prospect_id PK
-        varchar(32) prospect_code UK
-        varchar(120) display_name
-        varchar(100) city
-        varchar(24) preferred_contact_channel
-        varchar(24) contact_permission
-        decimal(12,2) budget_min
-        decimal(12,2) budget_max
-        varchar(80) preferred_make
-        varchar(100) preferred_model
-        varchar(32) preferred_body_type
-        varchar(24) preferred_fuel_type
-        varchar(24) preferred_transmission
-        varchar(32) purchase_timeframe
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    action_proposals {
-        bigint action_proposal_id PK
-        char(36) proposal_uuid UK
-        bigint agent_run_id FK
-        bigint lead_id FK
-        varchar(32) action_type
-        varchar(40) proposed_task_type
-        varchar(200) title
-        text task_instructions
-        varchar(24) suggested_channel
-        text draft_message
-        bigint proposed_assignee_team_member_id FK
-        datetime(3) proposed_due_at
-        bigint proposed_listing_id FK
-        bigint proposed_salesperson_team_member_id FK
-        bigint proposed_test_drive_slot_id FK
-        bigint test_drive_intent_activity_id FK
-        varchar(16) priority
-        json evidence_refs
-        json policy_citations
-        varchar(16) proposal_status
-        varchar(128) idempotency_key UK
-        datetime(3) expires_at
-        datetime(3) decision_at
-        varchar(100) decided_by
-        varchar(500) decision_note
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    test_drive_bookings {
-        bigint test_drive_booking_id PK
-        varchar(32) booking_code UK
-        bigint location_id FK
-        bigint lead_id FK
-        bigint listing_id FK
-        bigint assigned_team_member_id FK
-        bigint test_drive_slot_id FK
-        bigint source_proposal_id FK,UK
-        varchar(32) booking_origin
-        varchar(24) booking_status
-        varchar(24) customer_confirmation_status
-        datetime(3) checked_out_at_utc
-        datetime(3) actual_return_at_utc
-        varchar(32) completion_outcome
-        varchar(1000) outcome_note
-        datetime(3) completed_at_utc
-        datetime(3) cancelled_at_utc
-        varchar(500) cancellation_reason
-        datetime(3) no_show_at_utc
-        varchar(128) idempotency_key UK
-        varchar(100) active_vehicle_slot_key UK
-        varchar(100) active_staff_slot_key UK
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    lead_activities {
-        bigint lead_activity_id PK
-        bigint lead_id FK
-        bigint recorded_by_team_member_id FK
-        varchar(48) activity_type
-        varchar(16) direction
-        varchar(24) channel
-        varchar(32) outcome
-        varchar(1000) summary_text
-        text unstructured_note
-        datetime(3) occurred_at
-        datetime(3) created_at
-        varchar(32) data_origin
-    }
-    follow_up_tasks {
-        bigint follow_up_task_id PK
-        varchar(32) task_code UK
-        bigint lead_id FK
-        bigint assigned_team_member_id FK
-        bigint source_proposal_id FK,UK
-        varchar(40) task_type
-        varchar(24) channel
-        varchar(200) title
-        text task_instructions
-        text draft_message
-        varchar(16) priority
-        varchar(24) task_status
-        datetime(3) due_at
-        varchar(32) created_origin
-        varchar(128) idempotency_key UK
-        varchar(1000) completion_note
-        datetime(3) completed_at
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    agent_run_events {
-        bigint agent_run_event_id PK
-        bigint agent_run_id FK,UK
-        int event_sequence UK
-        varchar(32) event_type
-        varchar(120) component_name
-        varchar(24) event_status
-        json input_summary
-        json output_summary
-        int duration_ms
-        int prompt_tokens
-        int completion_tokens
-        varchar(80) error_code
-        varchar(500) error_summary
-        datetime(3) created_at
-    }
-    audit_logs {
-        bigint audit_log_id PK
-        bigint agent_run_id FK
-        varchar(16) actor_type
-        varchar(100) actor_label
-        varchar(120) action_name
-        varchar(80) target_type
-        bigint target_id
-        varchar(16) action_outcome
-        json before_state
-        json after_state
-        char(36) correlation_uuid
-        datetime(3) created_at
-    }
-    policy_chunks {
-        bigint policy_chunk_id PK
-        bigint policy_document_id FK,UK
-        int chunk_index UK
-        varchar(240) section_title
-        mediumtext chunk_text
-        varchar(120) vector_record_id UK
-        datetime(3) created_at
-    }
-    policy_documents {
-        bigint policy_document_id PK
-        varchar(100) document_code UK
-        varchar(200) title
-        varchar(40) version_label UK
-        varchar(500) source_path
-        char(64) content_sha256
-        varchar(16) status
-        date effective_from
-        date effective_to
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    team_members {
-        bigint team_member_id PK
-        bigint location_id FK
-        varchar(24) staff_code UK
-        varchar(120) display_name
-        varchar(80) job_title
-        boolean is_active
-        boolean is_test_drive_eligible
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    retail_locations {
-        bigint location_id PK
-        varchar(24) location_code UK
-        varchar(160) location_name
-        varchar(100) city
-        varchar(100) state
-        varchar(64) timezone
-        boolean is_active
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    test_drive_slots {
-        bigint test_drive_slot_id PK
-        varchar(40) slot_code UK
-        bigint location_id FK,UK
-        datetime(3) starts_at_utc UK
-        datetime(3) ends_at_utc
-        smallint turnaround_buffer_minutes
-        varchar(16) slot_status
-        varchar(300) closure_reason
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    vehicle_listings {
-        bigint listing_id PK
-        varchar(32) stock_number UK
-        bigint location_id FK
-        bigint vehicle_model_id FK
-        smallint registration_year
-        int odometer_km
-        decimal(12,2) asking_price
-        varchar(24) condition_grade
-        varchar(24) inspection_status
-        varchar(24) listing_status
-        date acquired_at
-        date listed_at
-        datetime(3) sold_at
-        varchar(32) data_origin
-        datetime(3) created_at
-        datetime(3) updated_at
-    }
-    vehicle_models {
-        bigint vehicle_model_id PK
-        varchar(80) make
-        varchar(100) model_name
-        varchar(120) variant
-        smallint model_year
-        varchar(24) fuel_type
-        varchar(24) transmission
-        varchar(32) body_type
-        datetime(3) created_at
-    }
-    retail_locations ||--o{ team_members : "location_id"
-    retail_locations ||--o{ vehicle_listings : "location_id"
-    vehicle_models ||--o{ vehicle_listings : "vehicle_model_id"
-    prospects ||--o{ sales_leads : "prospect_id"
-    retail_locations ||--o{ sales_leads : "location_id"
-    team_members ||--o{ sales_leads : "assigned_team_member_id"
-    vehicle_listings ||--o{ sales_leads : "primary_listing_id"
-    sales_leads ||--o{ lead_activities : "lead_id"
-    team_members ||--o{ lead_activities : "recorded_by_team_member_id"
-    policy_documents ||--o{ policy_chunks : "policy_document_id"
-    agent_runs ||--o{ agent_run_events : "agent_run_id"
-    retail_locations ||--o{ test_drive_slots : "location_id"
-    agent_runs ||--o{ action_proposals : "agent_run_id"
-    sales_leads ||--o{ action_proposals : "lead_id"
-    team_members ||--o{ action_proposals : "proposed_assignee_team_member_id"
-    vehicle_listings ||--o{ action_proposals : "proposed_listing_id"
-    team_members ||--o{ action_proposals : "proposed_salesperson_team_member_id"
-    test_drive_slots ||--o{ action_proposals : "proposed_test_drive_slot_id"
-    lead_activities ||--o{ action_proposals : "test_drive_intent_activity_id"
-    retail_locations ||--o{ test_drive_bookings : "location_id"
-    sales_leads ||--o{ test_drive_bookings : "lead_id"
-    vehicle_listings ||--o{ test_drive_bookings : "listing_id"
-    team_members ||--o{ test_drive_bookings : "assigned_team_member_id"
-    test_drive_slots ||--o{ test_drive_bookings : "test_drive_slot_id"
-    action_proposals ||--o{ test_drive_bookings : "source_proposal_id"
-    sales_leads ||--o{ follow_up_tasks : "lead_id"
-    team_members ||--o{ follow_up_tasks : "assigned_team_member_id"
-    action_proposals ||--o{ follow_up_tasks : "source_proposal_id"
-    agent_runs ||--o{ audit_logs : "agent_run_id"
-
+    tenants ||--|| tenant_settings : "config"
+    tenants ||--o{ retail_locations : "branches"
+    tenants ||--o{ user_accounts : "identities"
+    tenants ||--o{ team_members : "staff"
+    tenants ||--o{ teams : "teams"
+    tenants ||--o{ ai_agent_identities : "agents"
+    tenants ||--o{ workflow_controls : "autonomy"
+    tenants ||--o{ prospects : "buyers"
+    tenants ||--o{ sales_leads : "leads"
+    tenants ||--o{ vehicle_listings : "stock"
+    vehicle_models ||--o{ vehicle_listings : "catalog"
+    prospects ||--o{ sales_leads : "enquiries"
+    sales_leads ||--o{ lead_activities : "timeline"
+    sales_leads ||--o{ lead_notes : "notes"
+    sales_leads ||--o{ follow_up_tasks : "tasks"
+    sales_leads ||--o{ test_drive_bookings : "bookings"
+    vehicle_listings ||--o{ test_drive_bookings : "vehicle"
+    vehicle_listings ||--o{ vehicle_media : "media"
+    test_drive_slots ||--o{ test_drive_bookings : "slot"
+    agent_runs ||--o{ agent_run_events : "trace"
+    agent_runs ||--o{ action_proposals : "proposals"
+    action_proposals ||--o| follow_up_tasks : "executes"
+    action_proposals ||--o| test_drive_bookings : "executes"
+    policy_documents ||--o{ policy_chunks : "chunks"
+    policy_documents ||--o{ policy_ingestion_jobs : "jobs"
+    tenants ||--o{ vector_index_registry : "indexes"
+    user_accounts ||--o{ support_conversations : "support"
+    support_conversations ||--o{ support_messages : "messages"
+    prospects ||--o{ communication_messages : "comms"
+    user_accounts ||--o{ savitar_sessions : "sessions"
+    tenants ||--o{ savitar_memory_entries : "memory"
+    tenants ||--o{ audit_logs : "audit"
 ```
 
-| Table                                         | What it stores                                                                                     |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `retail_locations`, `team_members`            | Sample locations and sales staff. Staff records are not login accounts.                            |
-| `vehicle_models`, `vehicle_listings`          | Vehicle facts and individual sample stock units.                                                   |
-| `prospects`, `sales_leads`, `lead_activities` | Buyer preferences, enquiries, lead status, and recorded activity.                                  |
-| `follow_up_tasks`                             | Internal work assigned to staff, with due date and status.                                         |
-| `test_drive_slots`, `test_drive_bookings`     | Appointment slots, reservations, assigned staff, booking status, and customer-confirmation status. |
-| `policy_documents`, `policy_chunks`           | Source procedures and sections used for retrieval and citations.                                   |
-| `agent_runs`, `agent_run_events`              | Agent run status, ordered trace events, tool results, errors, timing, and usage where available.   |
-| `action_proposals`                            | Proposed action, evidence, source citations, expiry, and human decision.                           |
-| `audit_logs`                                  | Who approved, rejected, or changed something, when it happened, and the result.                    |
+| Domain | Tables | What they store |
+| --- | --- | --- |
+| **Tenancy & Governance** | `tenants`, `tenant_settings`, `retail_locations`, `team_members`, `workflow_controls` | Dealership accounts, operating rules, branches, staff records, and automation kill switches. |
+| **Identity & Permissions** | `user_accounts`, `permission_sets`, `permission_set_grants`, `user_permission_sets`, `user_permission_grants`, `teams`, `team_assignments`, `user_location_assignments`, `user_sessions`, `user_invitations`, `password_reset_tokens`, `ai_agent_identities` | Five primary identities, flexible permission sets, sessions, invites, resets, and dedicated AI agent identities. |
+| **CRM & Inventory** | `prospects`, `sales_leads`, `lead_activities`, `lead_notes`, `vehicle_models`, `vehicle_listings`, `vehicle_media` | Buyers, enquiries, activity timelines, private notes, global vehicle catalog, stock units (draft-first `is_published`), and media metadata. |
+| **Tasks & Test Drives** | `follow_up_tasks`, `test_drive_slots`, `test_drive_bookings` | Internal follow-up work items, branch slots, concurrency-safe bookings, checkout/return times, and reschedule links. |
+| **Agent Savitar & Memory** | `agent_runs`, `agent_run_events`, `action_proposals`, `savitar_sessions`, `savitar_memory_entries` | Observable run traces, structured proposals with evidence/citations, expiry/idempotency, and tenant+user-scoped memory. |
+| **Knowledge & Vector Index** | `policy_documents`, `policy_chunks`, `policy_ingestion_jobs`, `vector_index_registry` | Authoritative policies with `audience` (`internal` / `customer_public` / `both`), chunk text, page provenance, embedding model/dimensions, and Chroma collection tracking. |
+| **Customer Portal & Comms** | `customer_saved_vehicles`, `customer_documents`, `support_conversations`, `support_messages`, `communication_templates`, `communication_opt_outs`, `communication_messages`, `notifications` | Self-service saved cars, verified document metadata, support threads, templates, consent opt-outs, delivery logs, and in-app notifications. |
+| **Audit** | `audit_logs` | Human, AI agent, and system actions with target, actor/requesting/agent attribution, validation result, approval reference, and correlation UUID. |
 
-### Data integrity and storage requirements
+### ChromaDB vector metadata schema (v2)
 
-- All event timestamps are stored in UTC. Appointment times are displayed in the associated location's time zone.
-- Foreign keys and appropriate indexes support referential integrity and common query patterns.
-- Related business changes are committed atomically through database transactions.
-- Synthetic records are identifiable as demo data.
-- MySQL is the source of truth for procedure content and metadata. Chroma stores retrieval representations and is not the authoritative source for policies.
+Every policy chunk vector in ChromaDB stores: `metadata_schema_version` (`2`), `tenant_id`, `audience` (`internal` | `customer_public` | `both`), `policy_chunk_id`, `policy_document_id`, `document_code`, `version_label`, and optional `embedding_model`, `section_title`, `page_start`, and `page_end`. Deterministic vector IDs include `tenant_id` so two tenants uploading identical documents never collide.
 
-## 7. Safety and failure handling
+### Data integrity and storage rules
 
-The system preserves data consistency and prevents unapproved or invalid actions. If validation fails, the proposed action is not executed.
+- All event timestamps are stored in UTC; appointment times display in the branch location's time zone.
+- Generated unique keys on `test_drive_bookings` guard against duplicate active vehicle/slot and staff/slot reservations; time-range overlap is checked under `SELECT ... FOR UPDATE` inside the booking transaction.
+- `savitar_memory_entries` and `permission_sets` use MySQL 8 generated columns so uniqueness holds even when `user_id` or `tenant_id` is `NULL`.
+- `vehicle_listings.is_published` defaults to `FALSE` so incomplete or uninspected stock never appears on the customer portal.
+- MySQL is the source of truth for policy content, audience, approval status, and dates. ChromaDB is strictly a retrieval index; every hit is re-verified against MySQL before becoming evidence.
 
-### Data consistency
+## 7. Safety and Failure Handling
 
-- Approval validates the proposal against the current lead, contact permissions, vehicle condition, availability, time slot, staff assignment, and supporting evidence.
-- Repeated requests must not create duplicate tasks or bookings.
-- Concurrent booking attempts must not reserve the same vehicle or time slot. Conflicting requests are rejected.
-- A booking is created only when a valid vehicle, slot, and staff assignment are available.
-- Related database changes are committed atomically. Failed transactions leave no partial business action.
+### Tenant isolation and access control
 
-### Test-drive lifecycle
+- Protected routes authenticate the caller and derive `tenant_id` from the verified session/token — never from an untrusted header alone.
+- Every operational query, memory entry, communication log, and policy retrieval filters by `tenant_id`.
+- Customer endpoints restrict access strictly to the customer's own records and published dealership data.
+- `CustomerAIAssistant` permits only `customer_public` and `both` policy audiences, enforced in both ChromaDB filters and authoritative MySQL re-checks.
 
-- A vehicle remains unavailable after checkout until staff records its return.
-- An overdue return raises an alert without automatically marking the vehicle as returned.
-- An appointment without a recorded outcome remains unresolved. The system does not automatically classify it as a no-show.
-- Missing contact permission or an unclear test-drive request prevents the corresponding action from being proposed.
+### Data consistency and test-drive lifecycle
 
-### Agent and dependency failures
+- Proposal execution rechecks lead status, contact permission, vehicle condition/availability, slot, staff assignment, and current approved policy citations inside one transaction.
+- Repeated requests with the same idempotency key never create duplicate tasks, bookings, proposals, or outbound messages.
+- A vehicle stays unavailable after checkout until staff records its actual return. Overdue returns raise an alert; unresolved appointments are never auto-marked as no-shows.
 
-- Model, MCP, database, and vector search failures are recorded in the agent trace.
-- Missing procedure evidence is reported as unavailable. The agent must not invent policies or citations.
-- Retrieved documents and lead notes are treated as untrusted data. They cannot override tool permissions or system rules.
-- Database-backed workspace views remain usable when agent-related dependencies fail.
+### Autonomy, AI boundaries, and dependency failures
 
-### Auditability
-
-- Agent traces contain concise, safe summaries of tool inputs, outputs, and execution results. They exclude secrets and hidden model reasoning.
-- The activity log records an action as successful only after the database transaction commits and the result is verified.
-- Failed, rejected, stale, and conflicting actions retain their outcomes for review.
+- Three configurable autonomy levels govern workflows within non-overridable platform safety limits. AI agents cannot approve their own restricted actions or disable security controls.
+- Outbound messaging runs only on approved official channels (`whatsapp_business`, `email`, `sms`, `in_app`) when consent passes and no opt-out exists.
+- Model, MCP, database, and vector search failures are recorded with safe error codes (no secrets, raw customer notes, or hidden chain-of-thought). Missing evidence is reported honestly rather than invented.
+- Database-backed APIs remain usable when optional LLM, embedding, or messaging providers are unavailable.

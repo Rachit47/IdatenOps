@@ -1,7 +1,7 @@
 """Shared lead types used by business rules.
 
 These are validated application snapshots, not SQLAlchemy table models.
-The database adapter will map MySQL rows into these types in a later phase.
+The database adapter maps MySQL rows into these types.
 """
 
 from datetime import datetime, timezone
@@ -43,6 +43,8 @@ class LeadActivityEvidence(BaseModel):
     activity_type: ActivityType
     direction: ActivityDirection
     occurred_at_utc: datetime
+    summary_text: str = Field(default="", max_length=1000)
+    unstructured_note: str | None = None
 
     @field_validator("occurred_at_utc")
     @classmethod

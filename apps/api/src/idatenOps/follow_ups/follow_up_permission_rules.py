@@ -1,8 +1,4 @@
-"""Deterministic contact-permission checks for follow-up proposals.
-
-This module decides whether a task type may be proposed. It does not send
-messages, place calls, approve a proposal, or create a database record.
-"""
+"""Deterministic contact-permission checks for internal follow-up tasks."""
 
 from enum import StrEnum
 
@@ -44,11 +40,7 @@ def evaluate_follow_up_permission(
     contact_permission: ContactPermission,
     task_type: FollowUpTaskType,
 ) -> FollowUpPermissionDecision:
-    """Check whether a proposed task fits the current contact-permission state.
-
-    Unknown permission allows only a permission-review task. A do-not-contact
-    record blocks calls and message drafts but allows internal record review.
-    """
+    """Allow internal review while blocking outreach without valid permission."""
     if contact_permission is ContactPermission.UNKNOWN:
         if task_type is FollowUpTaskType.REVIEW_CONTACT_PERMISSION:
             return FollowUpPermissionDecision(

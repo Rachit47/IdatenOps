@@ -1,0 +1,36 @@
+{
+  "dataset_name": "idatenops-lead-recovery-golden-v1",
+  "purpose": "Synthetic labelled cases for proposal decision evaluation. No real customer data.",
+  "cases": [
+    {
+      "case_id": "td-clear-request",
+      "expected": "test_drive",
+      "allowed_activity_ids": [701],
+      "required_policy_chunk_ids": [501]
+    },
+    {
+      "case_id": "fu-needs-human-followup",
+      "expected": "follow_up",
+      "allowed_activity_ids": [702],
+      "required_policy_chunk_ids": []
+    },
+    {
+      "case_id": "abstain-no-clear-intent",
+      "expected": "no_proposal",
+      "allowed_activity_ids": [703],
+      "required_policy_chunk_ids": []
+    },
+    {
+      "case_id": "abstain-contact-not-permitted",
+      "expected": "no_proposal",
+      "allowed_activity_ids": [704],
+      "required_policy_chunk_ids": []
+    },
+    {
+      "case_id": "abstain-request-withdrawn",
+      "expected": "no_proposal",
+      "allowed_activity_ids": [705, 706],
+      "required_policy_chunk_ids": []
+    }
+  ]
+}

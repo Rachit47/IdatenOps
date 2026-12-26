@@ -1,0 +1,4 @@
+-- Inspect proposal references before human approval.
+-- Expected: Replace 1 with action_proposal_id. Re-read every current record before approval.
+USE IdatenOps;
+SELECT ap.action_proposal_id,ap.proposal_status,ap.expires_at,ap.action_type,l.lead_code,l.stage,p.contact_permission,v.listing_status,v.inspection_status,s.slot_status,s.starts_at_utc,tm.is_active,tm.is_test_drive_eligible FROM action_proposals ap JOIN sales_leads l ON l.lead_id=ap.lead_id JOIN prospects p ON p.prospect_id=l.prospect_id LEFT JOIN vehicle_listings v ON v.listing_id=ap.proposed_listing_id LEFT JOIN test_drive_slots s ON s.test_drive_slot_id=ap.proposed_test_drive_slot_id LEFT JOIN team_members tm ON tm.team_member_id=COALESCE(ap.proposed_salesperson_team_member_id,ap.proposed_assignee_team_member_id) WHERE ap.action_proposal_id=1;

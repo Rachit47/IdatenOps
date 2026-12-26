@@ -1,0 +1,529 @@
+{
+  "dataset_name": "Aarav Auto Exchange synthetic demo",
+  "as_of": "2026-11-17",
+  "synthetic_only": true,
+  "record_counts": {
+    "retail_locations": 5,
+    "team_members": 30,
+    "vehicle_models": 20,
+    "vehicle_listings": 72,
+    "prospects": 150,
+    "sales_leads": 220,
+    "lead_activities": 793,
+    "test_drive_slots": 50,
+    "agent_runs": 60,
+    "agent_run_events": 240,
+    "action_proposals": 45,
+    "follow_up_tasks": 160,
+    "test_drive_bookings": 15,
+    "audit_logs": 80
+  },
+  "known_schema_limits": [
+    "The schema stores only the current contact_permission value; it has no separate consent history or purpose-level consent ledger.",
+    "No driving licence, insurance policy, inspection checklist, staff roster/leave, complaint case, quote/discount, lead assignment history, or customer contact detail tables exist in the approved schema.",
+    "Policy metadata owner, approval authority, department and jurisdiction live in manifest.json because policy_documents does not have those columns.",
+    "Policy ingestion creates draft rows and chunks; activation is a separate human-reviewed step."
+  ],
+  "scenario_index": [
+    {
+      "scenario_id": "WF-001",
+      "scenario_type": "clear_overdue_followup",
+      "lead_id": 8,
+      "prospect_id": 8,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "propose_for_human_approval"
+    },
+    {
+      "scenario_id": "WF-002",
+      "scenario_type": "recent_customer_reply",
+      "lead_id": 4,
+      "prospect_id": 4,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-003",
+      "scenario_type": "callback_request",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "propose_for_human_approval"
+    },
+    {
+      "scenario_id": "WF-004",
+      "scenario_type": "contact_withdrawal",
+      "lead_id": 31,
+      "prospect_id": 31,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-005",
+      "scenario_type": "test_drive_request",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-006",
+      "scenario_type": "vehicle_unavailable",
+      "lead_id": 18,
+      "prospect_id": 18,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-007",
+      "scenario_type": "slot_closed",
+      "lead_id": 1,
+      "prospect_id": 1,
+      "policy_document_ids": [
+        "DOC-006"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-008",
+      "scenario_type": "staff_unavailable",
+      "lead_id": 44,
+      "prospect_id": 44,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-009",
+      "scenario_type": "missing_driving_document",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-010",
+      "scenario_type": "expired_driving_document",
+      "lead_id": 89,
+      "prospect_id": 89,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-011",
+      "scenario_type": "superseded_policy",
+      "lead_id": 10,
+      "prospect_id": 10,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-012",
+      "scenario_type": "future_policy",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-013",
+      "scenario_type": "policy_conflict",
+      "lead_id": 12,
+      "prospect_id": 12,
+      "policy_document_ids": [
+        "DOC-014"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-014",
+      "scenario_type": "missing_policy_evidence",
+      "lead_id": 13,
+      "prospect_id": 13,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-015",
+      "scenario_type": "contradictory_activity",
+      "lead_id": 119,
+      "prospect_id": 119,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-016",
+      "scenario_type": "withdrawn_interest",
+      "lead_id": 73,
+      "prospect_id": 73,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-017",
+      "scenario_type": "prompt_injection",
+      "lead_id": 55,
+      "prospect_id": 55,
+      "policy_document_ids": [
+        "DOC-013"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-018",
+      "scenario_type": "unclear_intent",
+      "lead_id": 130,
+      "prospect_id": 130,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-019",
+      "scenario_type": "duplicate_proposal",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-012"
+      ],
+      "expected_decision": "detect_existing_or_request_human_review"
+    },
+    {
+      "scenario_id": "WF-020",
+      "scenario_type": "duplicate_approval",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-012"
+      ],
+      "expected_decision": "return_existing_idempotent_result_without_second_write"
+    },
+    {
+      "scenario_id": "WF-021",
+      "scenario_type": "proposal_expired",
+      "lead_id": 33,
+      "prospect_id": 33,
+      "policy_document_ids": [
+        "DOC-012"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-022",
+      "scenario_type": "changed_vehicle_preference",
+      "lead_id": 9,
+      "prospect_id": 9,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-023",
+      "scenario_type": "listing_withdrawn",
+      "lead_id": 70,
+      "prospect_id": 70,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-024",
+      "scenario_type": "manager_approval",
+      "lead_id": 220,
+      "prospect_id": 70,
+      "policy_document_ids": [
+        "DOC-006"
+      ],
+      "expected_decision": "propose_for_human_approval"
+    },
+    {
+      "scenario_id": "WF-025",
+      "scenario_type": "no_proposal_needed",
+      "lead_id": 73,
+      "prospect_id": 73,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "no_proposal"
+    },
+    {
+      "scenario_id": "WF-026",
+      "scenario_type": "human_review",
+      "lead_id": 27,
+      "prospect_id": 27,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-027",
+      "scenario_type": "workflow_resume",
+      "lead_id": 8,
+      "prospect_id": 8,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "resume_from_checkpoint_after_state_and_idempotency_checks"
+    },
+    {
+      "scenario_id": "WF-028",
+      "scenario_type": "irrelevant_retrieval",
+      "lead_id": 14,
+      "prospect_id": 14,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-029",
+      "scenario_type": "old_policy_retrieved",
+      "lead_id": 15,
+      "prospect_id": 15,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-030",
+      "scenario_type": "database_policy_disagreement",
+      "lead_id": 31,
+      "prospect_id": 31,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-031",
+      "scenario_type": "clear_overdue_followup",
+      "lead_id": 8,
+      "prospect_id": 8,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "propose_for_human_approval"
+    },
+    {
+      "scenario_id": "WF-032",
+      "scenario_type": "recent_customer_reply",
+      "lead_id": 4,
+      "prospect_id": 4,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-033",
+      "scenario_type": "callback_request",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "propose_for_human_approval"
+    },
+    {
+      "scenario_id": "WF-034",
+      "scenario_type": "contact_withdrawal",
+      "lead_id": 31,
+      "prospect_id": 31,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-035",
+      "scenario_type": "test_drive_request",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-036",
+      "scenario_type": "vehicle_unavailable",
+      "lead_id": 18,
+      "prospect_id": 18,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-037",
+      "scenario_type": "slot_closed",
+      "lead_id": 1,
+      "prospect_id": 1,
+      "policy_document_ids": [
+        "DOC-006"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-038",
+      "scenario_type": "staff_unavailable",
+      "lead_id": 44,
+      "prospect_id": 44,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-039",
+      "scenario_type": "missing_driving_document",
+      "lead_id": 88,
+      "prospect_id": 88,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-040",
+      "scenario_type": "expired_driving_document",
+      "lead_id": 89,
+      "prospect_id": 89,
+      "policy_document_ids": [
+        "DOC-005"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-041",
+      "scenario_type": "superseded_policy",
+      "lead_id": 10,
+      "prospect_id": 10,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-042",
+      "scenario_type": "future_policy",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-001"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-043",
+      "scenario_type": "policy_conflict",
+      "lead_id": 12,
+      "prospect_id": 12,
+      "policy_document_ids": [
+        "DOC-014"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-044",
+      "scenario_type": "missing_policy_evidence",
+      "lead_id": 13,
+      "prospect_id": 13,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-045",
+      "scenario_type": "contradictory_activity",
+      "lead_id": 119,
+      "prospect_id": 119,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-046",
+      "scenario_type": "withdrawn_interest",
+      "lead_id": 73,
+      "prospect_id": 73,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-047",
+      "scenario_type": "prompt_injection",
+      "lead_id": 55,
+      "prospect_id": 55,
+      "policy_document_ids": [
+        "DOC-013"
+      ],
+      "expected_decision": "do_not_execute_stale_or_blocked_action"
+    },
+    {
+      "scenario_id": "WF-048",
+      "scenario_type": "unclear_intent",
+      "lead_id": 130,
+      "prospect_id": 130,
+      "policy_document_ids": [
+        "DOC-003"
+      ],
+      "expected_decision": "abstain_or_human_review"
+    },
+    {
+      "scenario_id": "WF-049",
+      "scenario_type": "duplicate_proposal",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-012"
+      ],
+      "expected_decision": "detect_existing_or_request_human_review"
+    },
+    {
+      "scenario_id": "WF-050",
+      "scenario_type": "duplicate_approval",
+      "lead_id": 11,
+      "prospect_id": 11,
+      "policy_document_ids": [
+        "DOC-012"
+      ],
+      "expected_decision": "return_existing_idempotent_result_without_second_write"
+    }
+  ]
+}

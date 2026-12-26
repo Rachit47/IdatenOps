@@ -16,12 +16,9 @@ class OverdueLeadSummary(BaseModel):
     lead_code: str
     stage: str
     location_id: int = Field(gt=0)
-
     prospect_name: str
     prospect_city: str
     contact_permission: ContactPermission
-
     next_follow_up_at_utc: datetime
-
     assigned_team_member_id: int | None
     assigned_salesperson_name: str | None

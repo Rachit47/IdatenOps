@@ -1,4 +1,3 @@
-
 """Database queries for lead data."""
 
 from datetime import datetime, timezone
@@ -44,7 +43,9 @@ LEAD_ACTIVITY_HISTORY_QUERY = text(
         lead_id,
         activity_type,
         direction,
-        occurred_at AS occurred_at_utc
+        occurred_at AS occurred_at_utc,
+        summary_text,
+        unstructured_note
     FROM lead_activities
     WHERE lead_id = :lead_id
     ORDER BY occurred_at DESC, lead_activity_id DESC

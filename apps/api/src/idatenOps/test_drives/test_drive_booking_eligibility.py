@@ -1,8 +1,8 @@
-"""Deterministic checks for a proposed test-drive booking.
+"""Deterministic checks for a proposed or manual test-drive booking.
 
-This is a preflight policy check only. It never reserves a slot and cannot
-replace the fresh reads, row locks, conflict checks, and transaction required
-when an operator approves a proposal.
+This module is a pure policy check. It never reserves a slot. The execution
+service must reload facts, lock resources, run this check, and insert the
+booking in one MySQL transaction.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -39,6 +39,7 @@ class SlotStatus(StrEnum):
 
 
 class BookingBlockerCode(StrEnum):
+    LEAD_NOT_OPEN = "lead_not_open"
     CONTACT_PERMISSION_UNKNOWN = "contact_permission_unknown"
     CONTACT_PERMISSION_DO_NOT_CONTACT = "contact_permission_do_not_contact"
     MISSING_INBOUND_REQUEST = "missing_inbound_test_drive_request"
@@ -74,6 +75,7 @@ class ListingSnapshot(BaseModel):
     location_id: int = Field(gt=0)
     listing_status: ListingStatus
     inspection_status: InspectionStatus
+    sold_at: datetime | None = None
 
 
 class SalespersonSnapshot(BaseModel):
@@ -82,7 +84,6 @@ class SalespersonSnapshot(BaseModel):
     team_member_id: int = Field(gt=0)
     location_id: int = Field(gt=0)
     is_active: bool
-    # This field is backed by migration 001; it is absent from the supplied schema.
     is_test_drive_eligible: bool
 
 
@@ -105,7 +106,7 @@ class SlotSnapshot(BaseModel):
 
 
 class BookingPolicy(BaseModel):
-    """Configurable slot rules. Defaults match the supplied design."""
+    """Slot rules. Defaults match the approved design's 30/15 minute setup."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -120,6 +121,7 @@ class BookingEligibilitySnapshot(BaseModel):
 
     lead_id: int = Field(gt=0)
     lead_location_id: int = Field(gt=0)
+    lead_stage: str = "qualified"
     contact_permission: ContactPermission
     activities: tuple[LeadActivityEvidence, ...] = ()
     listing: ListingSnapshot
@@ -142,7 +144,7 @@ class TestDriveEligibilityResult(BaseModel):
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("now_utc must include a timezone")
+        raise ValueError("now_utc must be timezone-aware")
     return value.astimezone(timezone.utc)
 
 
@@ -152,13 +154,16 @@ def evaluate_test_drive_eligibility(
     now_utc: datetime | None = None,
     policy: BookingPolicy | None = None,
 ) -> TestDriveEligibilityResult:
-    """Return blockers for a candidate; never writes or reserves business data."""
+    """Return all blockers for a candidate. This function never writes data."""
     checked_at = _as_utc(now_utc or datetime.now(timezone.utc))
     active_policy = policy or BookingPolicy()
     blockers: list[EligibilityBlocker] = []
 
     def block(code: BookingBlockerCode, message: str) -> None:
         blockers.append(EligibilityBlocker(code=code, message=message))
+
+    if snapshot.lead_stage in {"won", "lost", "invalid"}:
+        block(BookingBlockerCode.LEAD_NOT_OPEN, "The lead is closed and cannot receive a test-drive booking.")
 
     if snapshot.contact_permission is ContactPermission.UNKNOWN:
         block(
@@ -168,16 +173,13 @@ def evaluate_test_drive_eligibility(
     elif snapshot.contact_permission is ContactPermission.DO_NOT_CONTACT:
         block(
             BookingBlockerCode.CONTACT_PERMISSION_DO_NOT_CONTACT,
-            "Do-not-contact status blocks a test-drive booking proposal.",
+            "Do-not-contact status blocks a test-drive booking.",
         )
 
-    # Only a recorded inbound request for this same lead is valid evidence.
     intent_events = [
-        item
-        for item in snapshot.activities
+        item for item in snapshot.activities
         if item.lead_id == snapshot.lead_id
-        and item.activity_type
-        in {
+        and item.activity_type in {
             ActivityType.TEST_DRIVE_REQUESTED,
             ActivityType.TEST_DRIVE_REQUEST_WITHDRAWN,
         }
@@ -209,59 +211,30 @@ def evaluate_test_drive_eligibility(
 
     listing = snapshot.listing
     if listing.location_id != snapshot.lead_location_id:
-        block(
-            BookingBlockerCode.VEHICLE_LOCATION_MISMATCH,
-            "The vehicle must be at the lead's retail location.",
-        )
-    if listing.listing_status is not ListingStatus.AVAILABLE:
-        block(
-            BookingBlockerCode.VEHICLE_NOT_AVAILABLE,
-            "The vehicle listing is not available.",
-        )
+        block(BookingBlockerCode.VEHICLE_LOCATION_MISMATCH, "The vehicle must be at the lead's retail location.")
+    if listing.listing_status is not ListingStatus.AVAILABLE or listing.sold_at is not None:
+        block(BookingBlockerCode.VEHICLE_NOT_AVAILABLE, "The vehicle listing is not available.")
     if listing.inspection_status is not InspectionStatus.PASSED:
-        block(
-            BookingBlockerCode.VEHICLE_NOT_INSPECTED,
-            "The vehicle must have a passed inspection.",
-        )
+        block(BookingBlockerCode.VEHICLE_NOT_INSPECTED, "The vehicle must have a passed inspection.")
 
     salesperson = snapshot.salesperson
     if not salesperson.is_active:
-        block(
-            BookingBlockerCode.SALESPERSON_INACTIVE,
-            "The assigned salesperson is not active.",
-        )
+        block(BookingBlockerCode.SALESPERSON_INACTIVE, "The assigned salesperson is not active.")
     if not salesperson.is_test_drive_eligible:
-        block(
-            BookingBlockerCode.SALESPERSON_NOT_ELIGIBLE,
-            "The assigned salesperson is not marked as test-drive eligible.",
-        )
+        block(BookingBlockerCode.SALESPERSON_NOT_ELIGIBLE, "The assigned salesperson is not marked as test-drive eligible.")
     if salesperson.location_id != snapshot.lead_location_id:
-        block(
-            BookingBlockerCode.SALESPERSON_LOCATION_MISMATCH,
-            "The salesperson must belong to the lead's retail location.",
-        )
+        block(BookingBlockerCode.SALESPERSON_LOCATION_MISMATCH, "The salesperson must belong to the lead's retail location.")
 
     slot = snapshot.slot
     if slot.location_id != snapshot.lead_location_id:
-        block(
-            BookingBlockerCode.SLOT_LOCATION_MISMATCH,
-            "The appointment slot must belong to the lead's retail location.",
-        )
+        block(BookingBlockerCode.SLOT_LOCATION_MISMATCH, "The appointment slot must belong to the lead's retail location.")
     if slot.status is not SlotStatus.OPEN:
         block(BookingBlockerCode.SLOT_CLOSED, "The appointment slot is closed.")
     if slot.starts_at_utc <= checked_at:
-        block(
-            BookingBlockerCode.SLOT_NOT_IN_FUTURE,
-            "The appointment slot must start in the future.",
-        )
+        block(BookingBlockerCode.SLOT_NOT_IN_FUTURE, "The appointment slot must start in the future.")
     if slot.ends_at_utc <= slot.starts_at_utc:
-        block(
-            BookingBlockerCode.SLOT_WINDOW_INVALID,
-            "The slot end time must be later than its start time.",
-        )
-    elif slot.ends_at_utc - slot.starts_at_utc != timedelta(
-        minutes=active_policy.appointment_minutes
-    ):
+        block(BookingBlockerCode.SLOT_WINDOW_INVALID, "The slot end time must be later than its start time.")
+    elif slot.ends_at_utc - slot.starts_at_utc != timedelta(minutes=active_policy.appointment_minutes):
         block(
             BookingBlockerCode.SLOT_DURATION_INVALID,
             f"The appointment must last {active_policy.appointment_minutes} minutes.",
@@ -278,15 +251,9 @@ def evaluate_test_drive_eligibility(
             "The vehicle has an unresolved checkout and stays unavailable until staff records its return.",
         )
     if snapshot.vehicle_has_active_conflict:
-        block(
-            BookingBlockerCode.VEHICLE_SLOT_CONFLICT,
-            "The vehicle has a conflicting booking or hold for this slot.",
-        )
+        block(BookingBlockerCode.VEHICLE_SLOT_CONFLICT, "The vehicle has a conflicting booking or hold for this slot.")
     if snapshot.salesperson_has_active_conflict:
-        block(
-            BookingBlockerCode.SALESPERSON_SLOT_CONFLICT,
-            "The salesperson has a conflicting booking for this slot.",
-        )
+        block(BookingBlockerCode.SALESPERSON_SLOT_CONFLICT, "The salesperson has a conflicting booking for this slot.")
 
     return TestDriveEligibilityResult(
         eligible=not blockers,

@@ -1,1 +1,1 @@
-"""HTTP API routes and schemas."""
+"""FastAPI route modules for the IdatenOps API."""

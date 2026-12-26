@@ -1,1 +1,1 @@
-"""Rules and actions for internal follow-up work."""
+"""Follow-up task permission rules and services."""

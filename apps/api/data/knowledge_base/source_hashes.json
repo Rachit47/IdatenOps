@@ -1,0 +1,92 @@
+[
+  {
+    "file_path": "apps/api/data/knowledge_base/README.md",
+    "sha256": "111364b702ece3f73fb036bdd733bfc94c38747f53fc647ac2de6731cb256974",
+    "bytes": 1189
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/ai_governance/DOC-012_proposal_review_and_human_approval_policy_v1.0.md",
+    "sha256": "ba5ed573ef8f97f9484b64ccc9a368777d724d744e8ae73c35f3a00777d9e108",
+    "bytes": 5733
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/ai_governance/DOC-013_ai_agent_usage_and_data_safety_policy_v1.0.md",
+    "sha256": "118a60f525ec43589434e73a1b5c35ec4f60ba490e2fd4a56a07f1977ae73dfa",
+    "bytes": 6297
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/complaints/DOC-011_customer_complaint_and_escalation_policy_v1.0.md",
+    "sha256": "40c672659df5fc393d814af671644c5e85ab7dbb83ed52879497cfa3c6619a25",
+    "bytes": 5297
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/customer_communication/DOC-001_customer_contact_and_communication_policy_v1.0.md",
+    "sha256": "6031b7f8036cedb9a3bb628266f1429de54a5c299ecdcb06afc5002b06d3c655",
+    "bytes": 4369
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/customer_communication/DOC-001_customer_contact_and_communication_policy_v1.1.md",
+    "sha256": "7e66d6bd9a3ef468b02378435bcc31e807cf5f9a86a08e15ed6341559329a8ea",
+    "bytes": 1159
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/document_control/DOC-014_policy_versioning_and_document_control_policy_v1.0.md",
+    "sha256": "a92bb82936015fb0f8344f9c70355ebb780f525a56a5017c81546456e3d818f5",
+    "bytes": 5703
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/document_control/DOC-015_data_retention_access_and_security_sop_v1.0.md",
+    "sha256": "140e0b43adc2e5e9332682dff5e87ba8485d71ae1dde053860a6f75e80e29ac6",
+    "bytes": 5490
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/inventory/DOC-007_vehicle_inspection_and_condition_disclosure_policy_v1.0.md",
+    "sha256": "509cbe157fc848be1f00aff0ab2fe07ef767225356855b93302dea074bd1b015",
+    "bytes": 5876
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/inventory/DOC-008_vehicle_listing_and_advertisement_policy_v1.0.md",
+    "sha256": "b9fad693303087d31215d9c424b1c0e979c90456456a03776b5993168c4c4554",
+    "bytes": 5248
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/lead_management/DOC-003_lead_lifecycle_and_recovery_policy_v0.9.md",
+    "sha256": "ce039487a641af9eb82d83e4f30239a9e842b8f01b9d60be27002e02ff95ce0a",
+    "bytes": 1217
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/lead_management/DOC-003_lead_lifecycle_and_recovery_policy_v1.0.md",
+    "sha256": "d6783fb639036f31eafea66dcaf2fe7fde80233f720c3872c0c19aedc9164d5b",
+    "bytes": 6152
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/lead_management/DOC-004_follow_up_and_task_management_sop_v1.0.md",
+    "sha256": "b2a9068142bdadcfed6f76577c94ba06ef62fc102f890926f745631f4ff909b1",
+    "bytes": 5521
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/privacy_and_consent/DOC-002_customer_consent_and_personal_data_handling_policy_v1.0.md",
+    "sha256": "e817a6445f6707e8b60fd5c0a9821b28e175577e453a834f6b8e9ea4a1290ae9",
+    "bytes": 5935
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/sales_operations/DOC-009_pricing_discounts_and_negotiation_policy_v1.0.md",
+    "sha256": "24d94c5ff4b6cb014e67fe2e8b2973313f0014ad965d2b456707e2145e42f87a",
+    "bytes": 5008
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/sales_operations/DOC-010_salesperson_assignment_and_workload_policy_v1.0.md",
+    "sha256": "b6d5f6ca1bd23560e0b9fb4f16a1b54cd592489f43100ce9f2f15530a997c2e6",
+    "bytes": 4650
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/test_drive/DOC-005_test_drive_eligibility_and_safety_policy_v1.0.md",
+    "sha256": "29522d994e0b95fee6c6d2aaa0103ae72f7ef87cff923b52e89afa9075d13198",
+    "bytes": 8025
+  },
+  {
+    "file_path": "apps/api/data/knowledge_base/test_drive/DOC-006_test_drive_booking_and_scheduling_sop_v1.0.md",
+    "sha256": "5f664d81918c93478a3c1843db419d4b1b28ed80537a7b6b9151b46d8253461c",
+    "bytes": 6488
+  }
+]
