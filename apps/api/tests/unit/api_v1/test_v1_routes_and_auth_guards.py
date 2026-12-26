@@ -70,8 +70,19 @@ def _build_app():
     captured = {}
 
     class FakeApprovalService:
-        def decide(self, *, proposal_id, decision, actor_label, decision_note=None):
+        def decide(
+            self,
+            *,
+            proposal_id,
+            decision,
+            actor_label,
+            decided_by_user_id=None,
+            tenant_id=None,
+            decision_note=None,
+        ):
             captured["actor_label"] = actor_label
+            captured["decided_by_user_id"] = decided_by_user_id
+            captured["tenant_id"] = tenant_id
             return SimpleNamespace(
                 proposal_id=proposal_id,
                 proposal_status="approved" if decision == "approve" else "rejected",
@@ -133,6 +144,8 @@ def test_v1_routes_enforce_auth_human_only_and_verified_actor_label():
             json={"decision_note": "Checked evidence"},
         )
         assert appr.status_code == 200
+        assert captured["decided_by_user_id"] == 42
+        assert captured["tenant_id"] == 10
         assert appr.json()["decided_by"] == "dealership_owner:42"
         assert captured["actor_label"] == "dealership_owner:42"
 

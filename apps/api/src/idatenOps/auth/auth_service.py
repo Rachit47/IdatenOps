@@ -162,10 +162,11 @@ class AuthService:
         *,
         email: str,
         password: str,
+        tenant_id: int | None = None,
         device_label: str | None = None,
     ) -> tuple[TokenPair, UserPublicProfile]:
         now = self._clock()
-        user = self._repo.get_user_by_email(email.strip().lower())
+        user = self._repo.get_user_by_email(email.strip().lower(), tenant_id=tenant_id)
         if user is None or not user.is_active:
             raise AuthenticationError("Invalid email or password.", error_code="invalid_credentials")
         if user.identity_type in {IdentityType.AI_AGENT, IdentityType.SYSTEM}:
@@ -274,13 +275,14 @@ class AuthService:
             raise AuthenticationError("Invitation has expired.", error_code="invitation_expired")
 
         email = str(inv["email"]).lower()
-        if self._repo.get_user_by_email(email) is not None:
-            raise ConflictError("An account with this email already exists.")
+        inv_tenant_id = int(inv["tenant_id"])
+        if self._repo.get_user_by_email(email, tenant_id=inv_tenant_id) is not None:
+            raise ConflictError("An account with this email already exists in this dealership.")
 
         identity_type = IdentityType(inv["identity_type"])
         pw_hash = hash_password(password)
         user_id = self._repo.create_user(
-            tenant_id=int(inv["tenant_id"]),
+            tenant_id=inv_tenant_id,
             identity_type=identity_type,
             email=email,
             display_name=display_name,
@@ -300,9 +302,11 @@ class AuthService:
             raise NotFoundError("Created user could not be loaded.")
         return to_public_profile(created)
 
-    def request_password_reset(self, *, email: str) -> str | None:
+    def request_password_reset(
+        self, *, email: str, tenant_id: int | None = None
+    ) -> str | None:
         """Return a reset token if account exists; caller must NOT reveal existence to client."""
-        user = self._repo.get_user_by_email(email.strip().lower())
+        user = self._repo.get_user_by_email(email.strip().lower(), tenant_id=tenant_id)
         if user is None or not user.is_active:
             return None
         raw_token, digest = generate_opaque_token()

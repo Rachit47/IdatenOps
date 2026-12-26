@@ -155,6 +155,8 @@ def _decide_v1(
             proposal_id=proposal_id,
             decision=decision,  # type: ignore[arg-type]
             actor_label=actor_label,
+            decided_by_user_id=ctx.actor.user_id,
+            tenant_id=ctx.tenant_id,
             decision_note=note,
         )
     except ProposalNotFound as exc:

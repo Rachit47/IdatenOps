@@ -50,9 +50,13 @@ class InMemoryAuthRepo:
         self._next_id += 1
         return val
 
-    def get_user_by_email(self, email: str) -> UserAccountRecord | None:
+    def get_user_by_email(
+        self, email: str, *, tenant_id: int | None = None
+    ) -> UserAccountRecord | None:
         for u in self.users.values():
             if u.email.lower() == email.lower():
+                if tenant_id is not None and u.tenant_id != tenant_id:
+                    continue
                 return u
         return None
 
@@ -61,7 +65,7 @@ class InMemoryAuthRepo:
 
     def create_user(
         self, *, tenant_id, identity_type, email, display_name, password_hash,
-        linked_prospect_id=None, linked_team_member_id=None,
+        phone_e164=None, linked_prospect_id=None, linked_team_member_id=None,
     ) -> int:
         uid = self._alloc()
         self.users[uid] = UserAccountRecord(
@@ -355,3 +359,35 @@ def test_invitation_and_password_reset_revoke_sessions():
         svc.refresh(refresh_token=tokens.refresh_token)
     tokens2, _ = svc.login(email="admin@t9.test", password="BrandNewAdminPass#3")
     assert tokens2.access_token
+
+
+def test_same_email_isolated_across_tenants_on_login_and_reset():
+    repo = InMemoryAuthRepo()
+    svc = AuthService(repo, jwt_secret_key=TEST_SECRET)
+    repo.create_user(
+        tenant_id=10,
+        identity_type=IdentityType.CUSTOMER,
+        email="buyer@example.com",
+        display_name="Buyer A",
+        password_hash=hash_password("DealerA-Pass123!"),
+    )
+    repo.create_user(
+        tenant_id=20,
+        identity_type=IdentityType.CUSTOMER,
+        email="buyer@example.com",
+        display_name="Buyer B",
+        password_hash=hash_password("DealerB-Pass123!"),
+    )
+
+    _, profile_a = svc.login(email="buyer@example.com", password="DealerA-Pass123!", tenant_id=10)
+    _, profile_b = svc.login(email="buyer@example.com", password="DealerB-Pass123!", tenant_id=20)
+    assert profile_a.tenant_id == 10
+    assert profile_b.tenant_id == 20
+    assert profile_a.user_id != profile_b.user_id
+
+    with pytest.raises(AuthenticationError):
+        svc.login(email="buyer@example.com", password="DealerA-Pass123!", tenant_id=20)
+
+    reset_tok = svc.request_password_reset(email="buyer@example.com", tenant_id=20)
+    assert reset_tok is not None
+    assert repo.resets[hash_token(reset_tok)]["user_id"] == profile_b.user_id

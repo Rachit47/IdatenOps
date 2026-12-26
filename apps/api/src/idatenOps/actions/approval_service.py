@@ -110,6 +110,7 @@ class ProposalApprovalService:
         decision: Decision,
         actor_label: str,
         decided_by_user_id: int | None = None,
+        tenant_id: int | None = None,
         decision_note: str | None = None,
     ) -> DecisionResult:
         _positive_id(proposal_id, "proposal_id")
@@ -146,6 +147,12 @@ class ProposalApprovalService:
                         {"proposal_id": proposal_id},
                     ).mappings().first()
                     if proposal is None:
+                        raise ProposalNotFound("Proposal does not exist")
+                    if (
+                        tenant_id is not None
+                        and proposal.get("tenant_id") is not None
+                        and int(proposal["tenant_id"]) != tenant_id
+                    ):
                         raise ProposalNotFound("Proposal does not exist")
 
                     status = str(proposal["proposal_status"])

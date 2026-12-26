@@ -142,6 +142,7 @@ class LoginRequest(BaseModel):
 
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=200)
+    tenant_id: int | None = Field(default=None, gt=0)
     device_label: str | None = Field(default=None, max_length=120)
 
 
@@ -172,6 +173,7 @@ class PasswordResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=255)
+    tenant_id: int | None = Field(default=None, gt=0)
 
 
 class PasswordResetConfirmRequest(BaseModel):

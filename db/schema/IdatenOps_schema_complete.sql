@@ -1,6 +1,6 @@
--- IdatenOps: Complete End-to-End Multi-Tenant SaaS Schema for MySQL 8.0.19+
+-- IdatenOps: Complete End-to-End Multi-Tenant SaaS Schema
 -- Canonical fresh-install schema equivalent to:
---   IdatenOps_schema.sql (original 16-table Phase 1-9 single-retailer baseline)
+--   IdatenOps_schema
 --   + Migration 001 (multi-tenant, 5-identity auth, flexible permissions, AI governance)
 --   + Migration 002 (customer portal, controlled comms, 2-level memory, ingestion jobs, BI indexes)
 --   + Migration 003 (policy audience, chunk provenance, vector_index_registry, publish control,

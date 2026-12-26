@@ -72,6 +72,7 @@ def login(
     tokens, profile = service.login(
         email=body.email,
         password=body.password,
+        tenant_id=body.tenant_id,
         device_label=body.device_label,
     )
     session.commit()
@@ -152,7 +153,7 @@ def request_password_reset(
     service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> dict[str, str]:
     # Never disclose whether the email exists.
-    service.request_password_reset(email=body.email)
+    service.request_password_reset(email=body.email, tenant_id=body.tenant_id)
     session.commit()
     return {"message": "If an active account exists for that email, a reset link will be sent."}
 
