@@ -81,3 +81,54 @@ def test_dealership_service_validates_official_channels_only():
         RetailLocationCreate(location_code="DEL1", location_name="Delhi Hub", city="Delhi", state="DL"),
     ) == 101
     assert svc.create_team(_ctx(1), TeamCreateRequest(team_code="CORE", display_name="Core Ops Team")) == 201
+
+
+def test_same_owner_email_can_register_multiple_dealerships():
+    class FakeDealerRepo:
+        def __init__(self):
+            self.tenants = {}
+
+        def create_tenant(self, **kw):
+            tid = len(self.tenants) + 1
+            self.tenants[tid] = DealershipProfile(
+                tenant_id=tid, tenant_code=kw["tenant_code"], display_name=kw["display_name"],
+                timezone=kw["timezone"], plan_tier="standard", tenant_status="active",
+            )
+            return tid
+
+        def get_tenant(self, tenant_id): return self.tenants.get(tenant_id)
+        def update_settings(self, **_kw): pass
+        def create_location(self, **_kw): return 1
+        def list_locations(self, **_kw): return []
+        def create_team(self, **_kw): return 1
+        def assign_user_to_team(self, **_kw): return True
+        def list_teams(self, **_kw): return []
+
+    class FakeAuthRepo:
+        def __init__(self):
+            self.users = []
+
+        def get_user_by_email(self, email, *, tenant_id=None):
+            return next((u for u in self.users if u["email"] == email and u["tenant_id"] == tenant_id), None)
+
+        def create_user(self, **kw):
+            uid = len(self.users) + 1
+            self.users.append({"user_id": uid, **kw})
+            return uid
+
+    svc = DealershipService(FakeDealerRepo(), auth_repo=FakeAuthRepo())
+    t1, u1 = svc.register_dealership(
+        DealershipRegisterRequest(
+            tenant_code="DLR1", display_name="Dealer One",
+            owner_email="group.owner@example.com", owner_display_name="Owner",
+            owner_password="StrongOwnerPass#2026",
+        )
+    )
+    t2, u2 = svc.register_dealership(
+        DealershipRegisterRequest(
+            tenant_code="DLR2", display_name="Dealer Two",
+            owner_email="group.owner@example.com", owner_display_name="Owner",
+            owner_password="StrongOwnerPass#2026",
+        )
+    )
+    assert t1 != t2 and u1 != u2
