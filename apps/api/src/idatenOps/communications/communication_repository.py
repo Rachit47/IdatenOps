@@ -61,13 +61,13 @@ GET_ENABLED_CHANNELS_SQL = text(
 INSERT_DELIVERY_SQL = text(
     """
     INSERT INTO communication_messages (
-        tenant_id, prospect_id, lead_id, channel, template_code,
-        provider_name, provider_message_id, idempotency_key,
+        tenant_id, prospect_id, lead_id, source_proposal_id, channel, recipient_handle,
+        template_code, provider_name, provider_message_id, idempotency_key,
         delivery_status, retry_count, error_code, escalated,
         actor_type, actor_id, sent_at, delivered_at
     ) VALUES (
-        :tenant_id, :prospect_id, :lead_id, :channel, :template_code,
-        :provider_name, :provider_message_id, :idempotency_key,
+        :tenant_id, :prospect_id, :lead_id, :source_proposal_id, :channel, :recipient_handle,
+        :template_code, :provider_name, :provider_message_id, :idempotency_key,
         :delivery_status, :retry_count, :error_code, :escalated,
         :actor_type, :actor_id, :sent_at, :delivered_at
     )
@@ -93,7 +93,9 @@ def _row_to_delivery(r: Any) -> DeliveryRecord:
         tenant_id=int(r["tenant_id"]),
         prospect_id=int(r["prospect_id"]),
         lead_id=int(r["lead_id"]) if r.get("lead_id") is not None else None,
+        source_proposal_id=int(r["source_proposal_id"]) if r.get("source_proposal_id") is not None else None,
         channel=CommChannel(r["channel"]),
+        recipient_handle=r.get("recipient_handle"),
         template_code=str(r.get("template_code") or ""),
         provider_name=str(r["provider_name"]),
         provider_message_id=r.get("provider_message_id"),
@@ -187,7 +189,9 @@ class MySQLCommunicationRepository:
                 "tenant_id": record.tenant_id,
                 "prospect_id": record.prospect_id,
                 "lead_id": record.lead_id,
+                "source_proposal_id": record.source_proposal_id,
                 "channel": record.channel.value,
+                "recipient_handle": record.recipient_handle,
                 "template_code": record.template_code,
                 "provider_name": record.provider_name,
                 "provider_message_id": record.provider_message_id,

@@ -5,8 +5,12 @@
 --   + Migration 002 (customer portal, controlled comms, 2-level memory, ingestion jobs, BI indexes)
 --   + Migration 003 (policy audience, chunk provenance, vector_index_registry, publish control,
 --                    reschedule link, audit actor check, composite tenant-aware uniqueness)
+--   + Migration 004 (tenant-scoped user email, prospect/user contacts, comms approval link,
+--                    double-checkout guard, booking timestamp checks, composite tenant FKs,
+--                    human-approval CHECK, linked-identity hygiene, vehicle_models uniqueness,
+--                    missing operational FKs, and audit actor index)
 --
--- Scope: 43 InnoDB tables (utf8mb4_0900_ai_ci).
+-- Scope: 45 InnoDB tables (utf8mb4_0900_ai_ci).
 --        Shared global catalog: vehicle_models (no tenant_id).
 --        All dealership operational tables: tenant_id NOT NULL with composite tenant-aware UNIQUE keys.
 -- Run ONLY against a fresh disposable/target database. For upgrading an existing Phase 9 database,
@@ -69,6 +73,7 @@ CREATE TABLE retail_locations (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (location_id),
   UNIQUE KEY uq_tenant_location_code (tenant_id, location_code),
+  UNIQUE KEY uq_tenant_location_pair (tenant_id, location_id),
   KEY ix_location_city_active (tenant_id, city, is_active),
   CONSTRAINT fk_location_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT
@@ -87,6 +92,7 @@ CREATE TABLE team_members (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (team_member_id),
   UNIQUE KEY uq_tenant_staff_code (tenant_id, staff_code),
+  UNIQUE KEY uq_tenant_team_member_pair (tenant_id, team_member_id),
   KEY ix_member_location_active (tenant_id, location_id, is_active),
   CONSTRAINT fk_member_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -104,8 +110,12 @@ CREATE TABLE vehicle_models (
   fuel_type VARCHAR(24) NULL,
   transmission VARCHAR(24) NULL,
   body_type VARCHAR(32) NULL,
+  model_year_key SMALLINT UNSIGNED GENERATED ALWAYS AS (COALESCE(model_year, 0)) STORED,
+  fuel_type_key VARCHAR(24) GENERATED ALWAYS AS (COALESCE(LOWER(fuel_type), '')) STORED,
+  transmission_key VARCHAR(24) GENERATED ALWAYS AS (COALESCE(LOWER(transmission), '')) STORED,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (vehicle_model_id),
+  UNIQUE KEY uq_vehicle_model_identity (make, model_name, variant, model_year_key, fuel_type_key, transmission_key),
   KEY ix_model_search (make, model_name)
 ) ENGINE=InnoDB;
 
@@ -131,6 +141,7 @@ CREATE TABLE vehicle_listings (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (listing_id),
   UNIQUE KEY uq_tenant_stock_number (tenant_id, stock_number),
+  UNIQUE KEY uq_tenant_listing_pair (tenant_id, listing_id),
   KEY ix_listing_queue (tenant_id, location_id, listing_status, inspection_status),
   KEY ix_listing_public_browse (tenant_id, is_published, listing_status),
   KEY ix_listing_ageing (tenant_id, listing_status, acquired_at),
@@ -151,6 +162,8 @@ CREATE TABLE prospects (
   tenant_id BIGINT UNSIGNED NOT NULL,
   prospect_code VARCHAR(32) NOT NULL,
   display_name VARCHAR(120) NOT NULL,
+  email VARCHAR(255) NULL,
+  phone_e164 VARCHAR(20) NULL,
   city VARCHAR(100) NOT NULL,
   preferred_contact_channel VARCHAR(24) NOT NULL DEFAULT 'unknown',
   contact_permission VARCHAR(24) NOT NULL DEFAULT 'unknown',
@@ -166,7 +179,10 @@ CREATE TABLE prospects (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (prospect_id),
   UNIQUE KEY uq_tenant_prospect_code (tenant_id, prospect_code),
+  UNIQUE KEY uq_tenant_prospect_pair (tenant_id, prospect_id),
   KEY ix_prospect_city (tenant_id, city),
+  KEY ix_prospect_tenant_email (tenant_id, email),
+  KEY ix_prospect_tenant_phone (tenant_id, phone_e164),
   KEY ix_prospect_permission (tenant_id, contact_permission),
   CONSTRAINT fk_prospect_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -181,8 +197,10 @@ CREATE TABLE prospects (
 CREATE TABLE user_accounts (
   user_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   tenant_id BIGINT UNSIGNED NULL,
+  tenant_scope_key BIGINT UNSIGNED GENERATED ALWAYS AS (COALESCE(tenant_id, 0)) STORED,
   identity_type VARCHAR(24) NOT NULL,
   email VARCHAR(255) NOT NULL,
+  phone_e164 VARCHAR(20) NULL,
   display_name VARCHAR(120) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -196,7 +214,10 @@ CREATE TABLE user_accounts (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (user_id),
-  UNIQUE KEY uq_user_email (email),
+  UNIQUE KEY uq_user_tenant_email (tenant_scope_key, email),
+  UNIQUE KEY uq_tenant_user_pair (tenant_id, user_id),
+  UNIQUE KEY uq_user_linked_team_member (linked_team_member_id),
+  UNIQUE KEY uq_user_linked_prospect (linked_prospect_id),
   KEY ix_user_tenant_identity (tenant_id, identity_type, is_active),
   CONSTRAINT fk_user_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -204,6 +225,9 @@ CREATE TABLE user_accounts (
     REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_user_prospect FOREIGN KEY (linked_prospect_id)
     REFERENCES prospects(prospect_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_user_single_entity_link CHECK (
+    linked_team_member_id IS NULL OR linked_prospect_id IS NULL
+  ),
   CONSTRAINT chk_identity_type CHECK (
     identity_type IN ('platform_admin','dealership_owner','dealership_admin','customer','ai_agent','system')
   ),
@@ -211,6 +235,10 @@ CREATE TABLE user_accounts (
     identity_type = 'platform_admin' OR tenant_id IS NOT NULL
   )
 ) ENGINE=InnoDB;
+
+ALTER TABLE tenant_settings
+  ADD CONSTRAINT fk_tenant_settings_updater FOREIGN KEY (updated_by_user_id)
+    REFERENCES user_accounts(user_id) ON DELETE SET NULL ON UPDATE RESTRICT;
 
 CREATE TABLE permission_sets (
   permission_set_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -387,6 +415,8 @@ CREATE TABLE workflow_controls (
   UNIQUE KEY uq_wf_control_tenant_code (tenant_id, workflow_code),
   CONSTRAINT fk_wfc_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT fk_wfc_updater FOREIGN KEY (updated_by_user_id)
+    REFERENCES user_accounts(user_id) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT chk_wfc_autonomy CHECK (autonomy_level IN (1, 2, 3)),
   CONSTRAINT chk_wfc_state CHECK (control_state IN ('active','paused','restricted'))
 ) ENGINE=InnoDB;
@@ -421,20 +451,21 @@ CREATE TABLE sales_leads (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (lead_id),
   UNIQUE KEY uq_tenant_lead_code (tenant_id, lead_code),
+  UNIQUE KEY uq_tenant_lead_pair (tenant_id, lead_id),
   KEY ix_lead_recovery_queue (tenant_id, stage, next_follow_up_at, location_id),
   KEY ix_lead_assignee (tenant_id, assigned_team_member_id, stage, next_follow_up_at),
   KEY ix_lead_prospect (tenant_id, prospect_id, created_at),
   KEY ix_lead_bi_created (tenant_id, created_at, stage),
   CONSTRAINT fk_lead_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_lead_prospect FOREIGN KEY (prospect_id)
-    REFERENCES prospects(prospect_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_lead_location FOREIGN KEY (location_id)
-    REFERENCES retail_locations(location_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_lead_assignee FOREIGN KEY (assigned_team_member_id)
-    REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_lead_listing FOREIGN KEY (primary_listing_id)
-    REFERENCES vehicle_listings(listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_lead_prospect FOREIGN KEY (tenant_id, prospect_id)
+    REFERENCES prospects(tenant_id, prospect_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_lead_location FOREIGN KEY (tenant_id, location_id)
+    REFERENCES retail_locations(tenant_id, location_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_lead_assignee FOREIGN KEY (tenant_id, assigned_team_member_id)
+    REFERENCES team_members(tenant_id, team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_lead_listing FOREIGN KEY (tenant_id, primary_listing_id)
+    REFERENCES vehicle_listings(tenant_id, listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_lead_budget CHECK (
     (requested_budget_min IS NULL OR requested_budget_min >= 0) AND
     (requested_budget_max IS NULL OR requested_budget_max >= 0) AND
@@ -508,6 +539,8 @@ CREATE TABLE vehicle_media (
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_vm_listing FOREIGN KEY (listing_id)
     REFERENCES vehicle_listings(listing_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT fk_vm_uploader FOREIGN KEY (uploaded_by_user_id)
+    REFERENCES user_accounts(user_id) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT chk_vm_type CHECK (media_type IN ('photo','inspection_report','document','video'))
 ) ENGINE=InnoDB;
 
@@ -679,6 +712,7 @@ CREATE TABLE test_drive_slots (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (test_drive_slot_id),
   UNIQUE KEY uq_tenant_slot_code (tenant_id, slot_code),
+  UNIQUE KEY uq_tenant_slot_pair (tenant_id, test_drive_slot_id),
   UNIQUE KEY uq_location_slot_start (location_id, starts_at_utc),
   KEY ix_slot_schedule (tenant_id, location_id, starts_at_utc, slot_status),
   CONSTRAINT fk_slot_tenant FOREIGN KEY (tenant_id)
@@ -701,6 +735,8 @@ CREATE TABLE action_proposals (
   title VARCHAR(200) NOT NULL,
   task_instructions TEXT NULL,
   suggested_channel VARCHAR(24) NOT NULL DEFAULT 'unknown',
+  proposed_template_code VARCHAR(64) NULL,
+  proposed_payload_json JSON NULL,
   draft_message TEXT NULL,
   proposed_assignee_team_member_id BIGINT UNSIGNED NULL,
   proposed_due_at DATETIME(3) NULL,
@@ -729,27 +765,28 @@ CREATE TABLE action_proposals (
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_proposal_run FOREIGN KEY (agent_run_id)
     REFERENCES agent_runs(agent_run_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_proposal_lead FOREIGN KEY (lead_id)
-    REFERENCES sales_leads(lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_proposal_assignee FOREIGN KEY (proposed_assignee_team_member_id)
-    REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_proposal_listing FOREIGN KEY (proposed_listing_id)
-    REFERENCES vehicle_listings(listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_proposal_salesperson FOREIGN KEY (proposed_salesperson_team_member_id)
-    REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_proposal_slot FOREIGN KEY (proposed_test_drive_slot_id)
-    REFERENCES test_drive_slots(test_drive_slot_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_proposal_lead FOREIGN KEY (tenant_id, lead_id)
+    REFERENCES sales_leads(tenant_id, lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_proposal_assignee FOREIGN KEY (tenant_id, proposed_assignee_team_member_id)
+    REFERENCES team_members(tenant_id, team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_proposal_listing FOREIGN KEY (tenant_id, proposed_listing_id)
+    REFERENCES vehicle_listings(tenant_id, listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_proposal_salesperson FOREIGN KEY (tenant_id, proposed_salesperson_team_member_id)
+    REFERENCES team_members(tenant_id, team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_proposal_slot FOREIGN KEY (tenant_id, proposed_test_drive_slot_id)
+    REFERENCES test_drive_slots(tenant_id, test_drive_slot_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_proposal_intent_activity FOREIGN KEY (test_drive_intent_activity_id)
     REFERENCES lead_activities(lead_activity_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_proposal_decided_by_user FOREIGN KEY (decided_by_user_id)
     REFERENCES user_accounts(user_id) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT chk_proposal_expiry CHECK (expires_at > created_at),
   CONSTRAINT chk_proposal_decision CHECK (
-    (proposal_status = 'pending' AND decision_at IS NULL AND decided_by IS NULL) OR
-    (proposal_status <> 'pending' AND decision_at IS NOT NULL AND decided_by IS NOT NULL)
+    (proposal_status = 'pending' AND decision_at IS NULL AND decided_by IS NULL AND decided_by_user_id IS NULL) OR
+    (proposal_status IN ('approved','rejected') AND decision_at IS NOT NULL AND decided_by IS NOT NULL AND decided_by_user_id IS NOT NULL) OR
+    (proposal_status IN ('expired','stale') AND decision_at IS NOT NULL AND decided_by IS NOT NULL)
   ),
   CONSTRAINT chk_proposal_status CHECK (proposal_status IN ('pending','approved','rejected','expired','stale')),
-  CONSTRAINT chk_proposal_action CHECK (action_type IN ('create_follow_up_task','book_test_drive'))
+  CONSTRAINT chk_proposal_action CHECK (action_type IN ('create_follow_up_task','book_test_drive','send_communication'))
 ) ENGINE=InnoDB;
 
 CREATE TABLE test_drive_bookings (
@@ -779,6 +816,8 @@ CREATE TABLE test_drive_bookings (
     (CASE WHEN booking_status IN ('scheduled','checked_out') THEN CONCAT(listing_id, ':', test_drive_slot_id) ELSE NULL END) STORED,
   active_staff_slot_key VARCHAR(100) GENERATED ALWAYS AS
     (CASE WHEN booking_status IN ('scheduled','checked_out') THEN CONCAT(assigned_team_member_id, ':', test_drive_slot_id) ELSE NULL END) STORED,
+  checked_out_vehicle_key BIGINT UNSIGNED GENERATED ALWAYS AS
+    (CASE WHEN booking_status = 'checked_out' THEN listing_id ELSE NULL END) STORED,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (test_drive_booking_id),
@@ -787,29 +826,32 @@ CREATE TABLE test_drive_bookings (
   UNIQUE KEY uq_tenant_booking_idempotency (tenant_id, idempotency_key),
   UNIQUE KEY uq_active_vehicle_slot (active_vehicle_slot_key),
   UNIQUE KEY uq_active_staff_slot (active_staff_slot_key),
+  UNIQUE KEY uq_checked_out_vehicle (checked_out_vehicle_key),
   KEY ix_booking_schedule (tenant_id, location_id, test_drive_slot_id, booking_status),
   KEY ix_booking_lead (tenant_id, lead_id, created_at),
   KEY ix_booking_bi_status (tenant_id, booking_status, created_at),
   KEY ix_booking_rescheduled_from (rescheduled_from_booking_id),
   CONSTRAINT fk_booking_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_booking_location FOREIGN KEY (location_id)
-    REFERENCES retail_locations(location_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_booking_lead FOREIGN KEY (lead_id)
-    REFERENCES sales_leads(lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_booking_listing FOREIGN KEY (listing_id)
-    REFERENCES vehicle_listings(listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_booking_staff FOREIGN KEY (assigned_team_member_id)
-    REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_booking_slot FOREIGN KEY (test_drive_slot_id)
-    REFERENCES test_drive_slots(test_drive_slot_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_booking_location FOREIGN KEY (tenant_id, location_id)
+    REFERENCES retail_locations(tenant_id, location_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_booking_lead FOREIGN KEY (tenant_id, lead_id)
+    REFERENCES sales_leads(tenant_id, lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_booking_listing FOREIGN KEY (tenant_id, listing_id)
+    REFERENCES vehicle_listings(tenant_id, listing_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_booking_staff FOREIGN KEY (tenant_id, assigned_team_member_id)
+    REFERENCES team_members(tenant_id, team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_booking_slot FOREIGN KEY (tenant_id, test_drive_slot_id)
+    REFERENCES test_drive_slots(tenant_id, test_drive_slot_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_booking_proposal FOREIGN KEY (source_proposal_id)
     REFERENCES action_proposals(action_proposal_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_booking_rescheduled_from FOREIGN KEY (rescheduled_from_booking_id)
     REFERENCES test_drive_bookings(test_drive_booking_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_booking_checked_out CHECK (booking_status <> 'checked_out' OR checked_out_at_utc IS NOT NULL),
+  CONSTRAINT chk_booking_returned CHECK (booking_status <> 'returned' OR actual_return_at_utc IS NOT NULL),
   CONSTRAINT chk_booking_return CHECK (actual_return_at_utc IS NULL OR checked_out_at_utc IS NOT NULL),
   CONSTRAINT chk_booking_return_time CHECK (actual_return_at_utc IS NULL OR actual_return_at_utc >= checked_out_at_utc),
-  CONSTRAINT chk_booking_completed CHECK (booking_status <> 'completed' OR (completed_at_utc IS NOT NULL AND actual_return_at_utc IS NOT NULL)),
+  CONSTRAINT chk_booking_completed CHECK (booking_status <> 'completed' OR (completed_at_utc IS NOT NULL AND (checked_out_at_utc IS NULL OR actual_return_at_utc IS NOT NULL))),
   CONSTRAINT chk_booking_cancelled CHECK (booking_status <> 'cancelled' OR cancelled_at_utc IS NOT NULL),
   CONSTRAINT chk_booking_no_show CHECK (booking_status <> 'no_show' OR no_show_at_utc IS NOT NULL),
   CONSTRAINT chk_booking_status CHECK (booking_status IN ('scheduled','checked_out','returned','completed','cancelled','no_show')),
@@ -847,10 +889,10 @@ CREATE TABLE follow_up_tasks (
   KEY ix_task_assignee_queue (tenant_id, assigned_team_member_id, task_status, due_at),
   CONSTRAINT fk_task_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_task_lead FOREIGN KEY (lead_id)
-    REFERENCES sales_leads(lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_task_assignee FOREIGN KEY (assigned_team_member_id)
-    REFERENCES team_members(team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_task_lead FOREIGN KEY (tenant_id, lead_id)
+    REFERENCES sales_leads(tenant_id, lead_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_task_assignee FOREIGN KEY (tenant_id, assigned_team_member_id)
+    REFERENCES team_members(tenant_id, team_member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_task_proposal FOREIGN KEY (source_proposal_id)
     REFERENCES action_proposals(action_proposal_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_task_completion CHECK (
@@ -877,7 +919,9 @@ CREATE TABLE savitar_sessions (
   CONSTRAINT fk_ss_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT fk_ss_user FOREIGN KEY (user_id)
-    REFERENCES user_accounts(user_id) ON DELETE CASCADE ON UPDATE RESTRICT
+    REFERENCES user_accounts(user_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT fk_ss_pending_proposal FOREIGN KEY (pending_proposal_id)
+    REFERENCES action_proposals(action_proposal_id) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE savitar_memory_entries (
@@ -897,6 +941,8 @@ CREATE TABLE savitar_memory_entries (
   KEY ix_mem_lookup (tenant_id, memory_scope, is_deleted),
   CONSTRAINT fk_mem_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT fk_mem_user FOREIGN KEY (user_id)
+    REFERENCES user_accounts(user_id) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT chk_mem_scope CHECK (memory_scope IN ('session','business'))
 ) ENGINE=InnoDB;
 
@@ -1022,7 +1068,9 @@ CREATE TABLE communication_messages (
   tenant_id BIGINT UNSIGNED NOT NULL,
   prospect_id BIGINT UNSIGNED NOT NULL,
   lead_id BIGINT UNSIGNED NULL,
+  source_proposal_id BIGINT UNSIGNED NULL,
   channel VARCHAR(24) NOT NULL,
+  recipient_handle VARCHAR(255) NULL,
   template_code VARCHAR(64) NULL,
   provider_name VARCHAR(48) NOT NULL,
   provider_message_id VARCHAR(128) NULL,
@@ -1038,6 +1086,7 @@ CREATE TABLE communication_messages (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (comm_message_id),
   UNIQUE KEY uq_cm_idempotency (tenant_id, idempotency_key),
+  UNIQUE KEY uq_comm_source_proposal (source_proposal_id),
   KEY ix_cm_status (tenant_id, delivery_status, created_at),
   KEY ix_cm_prospect (tenant_id, prospect_id, created_at),
   CONSTRAINT fk_cm_tenant FOREIGN KEY (tenant_id)
@@ -1046,6 +1095,8 @@ CREATE TABLE communication_messages (
     REFERENCES prospects(prospect_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_cm_lead FOREIGN KEY (lead_id)
     REFERENCES sales_leads(lead_id) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT fk_cm_source_proposal FOREIGN KEY (source_proposal_id)
+    REFERENCES action_proposals(action_proposal_id) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT chk_cm_channel CHECK (channel IN ('whatsapp_business','email','sms','in_app')),
   CONSTRAINT chk_cm_status CHECK (delivery_status IN ('queued','sent','delivered','failed','blocked_consent','blocked_opt_out','escalated')),
   CONSTRAINT chk_cm_actor CHECK (actor_type IN ('human','ai_agent','system'))
@@ -1093,6 +1144,7 @@ CREATE TABLE audit_logs (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (audit_log_id),
   KEY ix_audit_tenant_created (tenant_id, created_at),
+  KEY ix_audit_tenant_actor_time (tenant_id, actor_type, created_at),
   KEY ix_audit_target (target_type, target_id, created_at),
   KEY ix_audit_run (agent_run_id, created_at),
   KEY ix_audit_correlation (correlation_uuid),

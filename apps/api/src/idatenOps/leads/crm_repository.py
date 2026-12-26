@@ -31,13 +31,13 @@ _SORT_COLUMNS: dict[str, str] = {
 INSERT_PROSPECT_SQL = text(
     """
     INSERT INTO prospects (
-        tenant_id, prospect_code, display_name, city,
+        tenant_id, prospect_code, display_name, email, phone_e164, city,
         preferred_contact_channel, contact_permission,
         budget_min, budget_max, preferred_make, preferred_model,
         preferred_body_type, preferred_fuel_type, preferred_transmission,
         purchase_timeframe
     ) VALUES (
-        :tenant_id, :prospect_code, :display_name, :city,
+        :tenant_id, :prospect_code, :display_name, :email, :phone_e164, :city,
         :preferred_contact_channel, :contact_permission,
         :budget_min, :budget_max, :preferred_make, :preferred_model,
         :preferred_body_type, :preferred_fuel_type, :preferred_transmission,
@@ -138,6 +138,8 @@ def _row_to_prospect(r: Any) -> ProspectView:
         tenant_id=int(r["tenant_id"]),
         prospect_code=str(r["prospect_code"]),
         display_name=str(r["display_name"]),
+        email=r.get("email"),
+        phone_e164=r.get("phone_e164"),
         city=str(r["city"]),
         preferred_contact_channel=str(r["preferred_contact_channel"]),
         contact_permission=str(r["contact_permission"]),

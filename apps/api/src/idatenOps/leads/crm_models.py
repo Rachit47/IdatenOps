@@ -44,6 +44,8 @@ class ProspectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: str = Field(min_length=1, max_length=120)
+    email: str | None = Field(default=None, max_length=255)
+    phone_e164: str | None = Field(default=None, pattern=r"^\+[1-9]\d{6,14}$")
     city: str = Field(min_length=1, max_length=100)
     preferred_contact_channel: str = Field(default="unknown", max_length=24)
     contact_permission: str = Field(default="unknown", pattern="^(permitted|unknown|do_not_contact)$")
@@ -70,6 +72,8 @@ class ProspectView(BaseModel):
     tenant_id: int
     prospect_code: str
     display_name: str
+    email: str | None = None
+    phone_e164: str | None = None
     city: str
     preferred_contact_channel: str
     contact_permission: str

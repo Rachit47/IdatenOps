@@ -58,7 +58,9 @@ class DeliveryRecord(BaseModel):
     tenant_id: int
     prospect_id: int
     lead_id: int | None = None
+    source_proposal_id: int | None = None
     channel: CommChannel
+    recipient_handle: str | None = None
     template_code: str
     provider_name: str
     provider_message_id: str | None = None

@@ -33,7 +33,7 @@ def _utc_aware(dt: datetime | None) -> datetime | None:
 
 
 class AuthRepository(Protocol):
-    def get_user_by_email(self, email: str) -> UserAccountRecord | None: ...
+    def get_user_by_email(self, email: str, *, tenant_id: int | None = None) -> UserAccountRecord | None: ...
     def get_user_by_id(self, user_id: int) -> UserAccountRecord | None: ...
     def create_user(
         self,
@@ -43,6 +43,7 @@ class AuthRepository(Protocol):
         email: str,
         display_name: str,
         password_hash: str,
+        phone_e164: str | None = None,
         linked_prospect_id: int | None = None,
         linked_team_member_id: int | None = None,
     ) -> int: ...
@@ -141,11 +142,20 @@ class MySQLAuthRepository:
             location_ids=tuple(sorted(int(l) for l in loc_ids)),
         )
 
-    def get_user_by_email(self, email: str) -> UserAccountRecord | None:
-        row = self._session.execute(
-            text("SELECT * FROM user_accounts WHERE LOWER(email) = LOWER(:email)"),
-            {"email": email.strip()},
-        ).mappings().first()
+    def get_user_by_email(self, email: str, *, tenant_id: int | None = None) -> UserAccountRecord | None:
+        if tenant_id is not None:
+            row = self._session.execute(
+                text(
+                    "SELECT * FROM user_accounts "
+                    "WHERE tenant_scope_key = :scope AND LOWER(email) = LOWER(:email)"
+                ),
+                {"scope": tenant_id, "email": email.strip()},
+            ).mappings().first()
+        else:
+            row = self._session.execute(
+                text("SELECT * FROM user_accounts WHERE LOWER(email) = LOWER(:email)"),
+                {"email": email.strip()},
+            ).mappings().first()
         return self._hydrate_user(row) if row else None
 
     def get_user_by_id(self, user_id: int) -> UserAccountRecord | None:
@@ -163,6 +173,7 @@ class MySQLAuthRepository:
         email: str,
         display_name: str,
         password_hash: str,
+        phone_e164: str | None = None,
         linked_prospect_id: int | None = None,
         linked_team_member_id: int | None = None,
     ) -> int:
@@ -170,10 +181,10 @@ class MySQLAuthRepository:
             text(
                 """
                 INSERT INTO user_accounts (
-                    tenant_id, identity_type, email, display_name, password_hash,
+                    tenant_id, identity_type, email, phone_e164, display_name, password_hash,
                     linked_prospect_id, linked_team_member_id
                 ) VALUES (
-                    :tenant_id, :identity_type, :email, :display_name, :password_hash,
+                    :tenant_id, :identity_type, :email, :phone_e164, :display_name, :password_hash,
                     :linked_prospect_id, :linked_team_member_id
                 )
                 """
@@ -182,6 +193,7 @@ class MySQLAuthRepository:
                 "tenant_id": tenant_id,
                 "identity_type": identity_type.value,
                 "email": email.strip().lower(),
+                "phone_e164": phone_e164.strip() if phone_e164 else None,
                 "display_name": display_name.strip(),
                 "password_hash": password_hash,
                 "linked_prospect_id": linked_prospect_id,

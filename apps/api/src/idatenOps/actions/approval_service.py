@@ -109,6 +109,7 @@ class ProposalApprovalService:
         proposal_id: int,
         decision: Decision,
         actor_label: str,
+        decided_by_user_id: int | None = None,
         decision_note: str | None = None,
     ) -> DecisionResult:
         _positive_id(proposal_id, "proposal_id")
@@ -164,7 +165,8 @@ class ProposalApprovalService:
                     if decision == "reject":
                         self._record_decision(
                             session, proposal_id=proposal_id, status="rejected",
-                            actor=actor, note=note, now=now,
+                            actor=actor, decided_by_user_id=decided_by_user_id,
+                            note=note, now=now,
                         )
                         self._insert_audit(
                             session, proposal=proposal, actor=actor,
@@ -188,7 +190,8 @@ class ProposalApprovalService:
                         audit_action = "proposal_expired" if final_status == "expired" else "proposal_marked_stale"
                         self._record_decision(
                             session, proposal_id=proposal_id, status=final_status,
-                            actor=actor, note=stale_reason, now=now,
+                            actor=actor, decided_by_user_id=decided_by_user_id,
+                            note=stale_reason, now=now,
                         )
                         self._insert_audit(
                             session, proposal=proposal, actor=actor,
@@ -211,7 +214,8 @@ class ProposalApprovalService:
                     # None only after every check and write has succeeded.
                     self._record_decision(
                         session, proposal_id=proposal_id, status="approved",
-                        actor=actor, note=note, now=now,
+                        actor=actor, decided_by_user_id=decided_by_user_id,
+                        note=note, now=now,
                     )
                     record = self._load_executed_record(session, proposal_id, action_type)
                     if record is None:
@@ -435,14 +439,17 @@ class ProposalApprovalService:
     def _record_decision(
         session: Session, *, proposal_id: int, status: str,
         actor: str, note: str | None, now: datetime,
+        decided_by_user_id: int | None = None,
     ) -> None:
         session.execute(
             text("""UPDATE action_proposals
                    SET proposal_status = :status, decision_at = :decision_at,
-                       decided_by = :actor, decision_note = :note
+                       decided_by = :actor, decided_by_user_id = :decided_by_user_id,
+                       decision_note = :note
                    WHERE action_proposal_id = :proposal_id AND proposal_status = 'pending'"""),
             {
                 "status": status, "decision_at": now, "actor": actor,
+                "decided_by_user_id": decided_by_user_id,
                 "note": note, "proposal_id": proposal_id,
             },
         )
