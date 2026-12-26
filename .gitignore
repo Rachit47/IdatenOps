@@ -24,6 +24,14 @@ docs/DECISIONS_AND_ASSUMPTIONS.md
 docs/FINAL_ARCHITECTURE_AND_LIMITATIONS.md
 docs/FINAL_VERIFICATION_REPORT.md
 docs/AUTHORITATIVE_SCHEMA_*_EXTRACT.md
+docs/test_data_and_policy_library/
+docs/MIGRATION_PROPOSAL.md
+
+# Local-only DB helper scripts, demo seeds, and archived baseline
+db/queries/
+db/seed/
+db/reference/
+db/README.md
 
 # Generated root handover documents (kept locally, excluded from GitHub)
 FINAL_BACKEND_ARCHITECTURE.md
@@ -37,3 +45,4 @@ SECURITY_REVIEW.md
 KNOWN_LIMITATIONS.md
 DEPLOYMENT_PREPARATION_GUIDE.md
 FINAL_VERIFICATION_REPORT.md
+MIGRATION_PROPOSAL.md

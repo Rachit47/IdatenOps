@@ -1,4 +1,0 @@
--- One-stop investigation view for a lead, including prospect, current listing, task and recent activity.
--- Expected: Replace 1 with the lead ID under investigation.
-USE IdatenOps;
-SELECT l.lead_id,l.lead_code,l.stage,l.next_follow_up_at,p.display_name,p.contact_permission,p.preferred_contact_channel,p.budget_min,p.budget_max,v.stock_number,v.listing_status,v.inspection_status,tm.display_name AS assigned_staff,t.task_code,t.task_status,t.due_at,a.occurred_at,a.activity_type,a.direction,a.channel,a.outcome,a.summary_text FROM sales_leads l JOIN prospects p ON p.prospect_id=l.prospect_id LEFT JOIN vehicle_listings v ON v.listing_id=l.primary_listing_id LEFT JOIN team_members tm ON tm.team_member_id=l.assigned_team_member_id LEFT JOIN follow_up_tasks t ON t.lead_id=l.lead_id LEFT JOIN lead_activities a ON a.lead_id=l.lead_id WHERE l.lead_id=1 ORDER BY a.occurred_at DESC LIMIT 100;

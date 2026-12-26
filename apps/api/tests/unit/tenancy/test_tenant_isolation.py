@@ -188,5 +188,3 @@ def test_proposed_migrations_exist_are_non_destructive_and_reversible():
         assert "DROP TABLE" not in executable_sql
         assert "TRUNCATE" not in executable_sql
         assert "DELETE FROM" not in executable_sql
-
-    assert (REPO_ROOT / "docs" / "MIGRATION_PROPOSAL.md").exists()
