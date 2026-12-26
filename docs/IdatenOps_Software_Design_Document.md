@@ -272,44 +272,47 @@ If a checked-out vehicle passes its expected return time, the system raises **Re
 
 ```text
 IdatenOps/
-├── apps/api/
-│   ├── pyproject.toml
-│   ├── data/knowledge_base/    # Sample sales-procedure documents (RAG corpus)
-│   ├── src/idatenops/
-│   │   ├── main.py             # FastAPI app composition root
-│   │   ├── api/                # Shared routes + versioned /api/v1/ routers
-│   │   ├── auth/               # 5 identities, JWT/sessions, flexible permissions
-│   │   ├── tenancy/            # Tenant context and FastAPI isolation guards
-│   │   ├── dealerships/        # Tenants, settings, locations, teams
-│   │   ├── leads/              # Prospects, leads, notes, activity history
-│   │   ├── lead_recovery/      # Overdue-lead models and recovery helpers
-│   │   ├── inventory/          # Models, listings, media, draft-first publishing
-│   │   ├── follow_ups/         # Internal tasks and contact-permission rules
-│   │   ├── test_drives/        # Slots, eligibility, bookings, checkout/return
-│   │   ├── actions/            # Transactional human proposal approval service
-│   │   ├── customer_portal/    # Self-service portal & safe document storage
-│   │   ├── communications/     # Consent-aware official channel engine
-│   │   ├── assistant/          # Allowlisted UI commands, SSE stream, voice contract
-│   │   ├── owner/              # Owner Command Centre & workflow kill switches
-│   │   ├── reports/            # Deterministic SQL-backed KPI reports
-│   │   ├── agent/              # Agent Savitar, LangGraph, autonomy, memory, customer AI
-│   │   ├── mcp/                # Read-only MCP server, client, and security guards
-│   │   ├── knowledge/          # Ingestion, ChromaDB v2, retrieval, reconciliation
-│   │   ├── audit/              # Audit events and safe agent trace recording
-│   │   ├── evaluation/         # Savitar intelligence, workflow, and RAG eval suites
-│   │   └── infrastructure/     # Settings, DB pool, LLM providers, logging, errors
-│   └── tests/
-│       ├── unit/               # Capability-mirrored unit & security tests
-│       ├── integration/        # Live MySQL, Ollama, and MCP integration tests
-│       └── evaluation/         # Fixed AI & RAG evaluation test suites
+├── apps/
+│   ├── api/
+│   │   ├── pyproject.toml
+│   │   ├── data/knowledge_base/    # Sample sales-procedure documents (RAG corpus)
+│   │   ├── src/idatenops/
+│   │   │   ├── main.py             # FastAPI app composition root
+│   │   │   ├── api/                # Shared routes + versioned /api/v1/ routers
+│   │   │   ├── auth/               # 5 identities, JWT/sessions, flexible permissions
+│   │   │   ├── tenancy/            # Tenant context and FastAPI isolation guards
+│   │   │   ├── dealerships/        # Tenants, settings, locations, teams
+│   │   │   ├── leads/              # Prospects, leads, notes, activity history
+│   │   │   ├── lead_recovery/      # Overdue-lead models and recovery helpers
+│   │   │   ├── inventory/          # Models, listings, media, draft-first publishing
+│   │   │   ├── follow_ups/         # Internal tasks and contact-permission rules
+│   │   │   ├── test_drives/        # Slots, eligibility, bookings, checkout/return
+│   │   │   ├── actions/            # Transactional human proposal approval service
+│   │   │   ├── customer_portal/    # Self-service portal & safe document storage
+│   │   │   ├── communications/     # Consent-aware official channel engine
+│   │   │   ├── assistant/          # Allowlisted UI commands, SSE stream, voice contract
+│   │   │   ├── owner/              # Owner Command Centre & workflow kill switches
+│   │   │   ├── reports/            # Deterministic SQL-backed KPI reports
+│   │   │   ├── agent/              # Agent Savitar, LangGraph, autonomy, memory, customer AI
+│   │   │   ├── mcp/                # Read-only MCP server, client, and security guards
+│   │   │   ├── knowledge/          # Ingestion, ChromaDB v2, retrieval, reconciliation
+│   │   │   ├── audit/              # Audit events and safe agent trace recording
+│   │   │   ├── evaluation/         # Savitar intelligence, workflow, and RAG eval suites
+│   │   │   └── infrastructure/     # Settings, DB pool, LLM providers, logging, errors
+│   │   └── tests/
+│   │       ├── unit/               # Capability-mirrored unit & security tests
+│   │       ├── integration/        # Live MySQL, Ollama, and MCP integration tests
+│   │       └── evaluation/         # Fixed AI & RAG evaluation test suites
+│   └── web/                        # Frontend workspace placeholder
 ├── db/
-│   ├── README.md               # Fresh-install vs upgrade guide
-│   ├── schema/                 # Canonical 45-table IdatenOps_schema_complete.sql
-│   ├── migrations/             # Reversible upgrade scripts (001–003 + rollbacks)
-│   ├── queries/                # Diagnostic SQL queries
-│   ├── seed/                   # Synthetic demo dataset and load scripts
-│   └── reference/              # Archived v1 single-retailer reference schema
-├── docs/                       # SDD, migration proposal, test-data & policy docs
+│   ├── schema/                     # Canonical 45-table IdatenOps_schema_complete.sql
+│   └── migrations/                 # Reversible upgrade scripts (001–003 + rollbacks)
+├── docs/
+│   └── IdatenOps_Software_Design_Document.md
+├── evaluation_datasets/            # Fixed JSON eval datasets for Savitar & RAG
+├── .env.example
+├── .gitignore
+├── pyproject.toml
 └── README.md
 ```
 
