@@ -12,37 +12,3 @@ build/
 dist/
 *.egg-info/
 .data/
-
-# Internal build progress & session handover notes (local only)
-.idatenops-build/
-docs/phase9_reference/
-docs/MASTER_IMPLEMENTATION_PLAN.md
-docs/ARCHITECTURE_BASELINE.md
-docs/EXISTING_CODE_AUDIT.md
-docs/IMPLEMENTATION_GAP_REGISTER.md
-docs/DECISIONS_AND_ASSUMPTIONS.md
-docs/FINAL_ARCHITECTURE_AND_LIMITATIONS.md
-docs/FINAL_VERIFICATION_REPORT.md
-docs/AUTHORITATIVE_SCHEMA_*_EXTRACT.md
-docs/test_data_and_policy_library/
-docs/MIGRATION_PROPOSAL.md
-
-# Local-only DB helper scripts, demo seeds, and archived baseline
-db/queries/
-db/seed/
-db/reference/
-db/README.md
-
-# Generated root handover documents (kept locally, excluded from GitHub)
-FINAL_BACKEND_ARCHITECTURE.md
-FINAL_BACKEND_HANDOVER.md
-LOCAL_SETUP_GUIDE.md
-DATABASE_SETUP_AND_MIGRATION_GUIDE.md
-ENVIRONMENT_VARIABLE_REFERENCE.md
-API_REFERENCE.md
-TESTING_GUIDE.md
-SECURITY_REVIEW.md
-KNOWN_LIMITATIONS.md
-DEPLOYMENT_PREPARATION_GUIDE.md
-FINAL_VERIFICATION_REPORT.md
-MIGRATION_PROPOSAL.md
