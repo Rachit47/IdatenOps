@@ -1,7 +1,7 @@
 # Idaten Ops
-### AI-Assisted Workflow for Pre-Owned Automotive Retail
+### AI-assisted operating platform for pre-owned automotive retail.
 
-**Investigate overdue leads. Recommend the next action. Keep humans in control.**
+**Recover missed leads. Make every next step count.**
 
 ## Problem Statement
 
