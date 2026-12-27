@@ -54,7 +54,7 @@ def validate_proposal_draft(
         return ProposalGateResult(False, "salesperson_not_eligible")
     if draft.slot_id not in facts.available_slot_ids:
         return ProposalGateResult(False, "slot_not_available")
-    if facts.eligible_booking_combinations and (
+    if (
         draft.listing_id, draft.salesperson_id, draft.slot_id
     ) not in facts.eligible_booking_combinations:
         return ProposalGateResult(False, "booking_combination_not_available")

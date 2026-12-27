@@ -27,10 +27,13 @@ OVERDUE_LEADS_QUERY = text(
     FROM sales_leads AS l
     JOIN prospects AS p
         ON p.prospect_id = l.prospect_id
+       AND p.tenant_id = l.tenant_id
     LEFT JOIN team_members AS tm
         ON tm.team_member_id = l.assigned_team_member_id
+       AND tm.tenant_id = l.tenant_id
     WHERE l.next_follow_up_at < :as_of_utc
       AND l.stage NOT IN ('won', 'lost', 'invalid')
+      AND (:tenant_id IS NULL OR l.tenant_id = :tenant_id)
     ORDER BY l.next_follow_up_at ASC, l.lead_id ASC
     LIMIT :limit
     """
@@ -48,10 +51,18 @@ LEAD_ACTIVITY_HISTORY_QUERY = text(
         unstructured_note
     FROM lead_activities
     WHERE lead_id = :lead_id
+      AND (:tenant_id IS NULL OR tenant_id = :tenant_id)
     ORDER BY occurred_at DESC, lead_activity_id DESC
     LIMIT :limit
     """
 )
+
+
+def _validate_optional_tenant_id(tenant_id: int | None) -> None:
+    if tenant_id is not None and (
+        isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+    ):
+        raise ValueError("tenant_id must be a positive integer")
 
 
 def find_overdue_leads(
@@ -59,9 +70,11 @@ def find_overdue_leads(
     *,
     now_utc: datetime,
     limit: int = 50,
+    tenant_id: int | None = None,
 ) -> list[OverdueLeadSummary]:
     """Return open leads whose follow-up time has passed."""
 
+    _validate_optional_tenant_id(tenant_id)
     if now_utc.tzinfo is None or now_utc.utcoffset() is None:
         raise ValueError("now_utc must include a timezone")
 
@@ -74,7 +87,7 @@ def find_overdue_leads(
 
     rows = session.execute(
         OVERDUE_LEADS_QUERY,
-        {"as_of_utc": cutoff_utc, "limit": limit},
+        {"as_of_utc": cutoff_utc, "limit": limit, "tenant_id": tenant_id},
     ).mappings().all()
 
     results: list[OverdueLeadSummary] = []
@@ -102,10 +115,12 @@ def get_lead_activity_history(
     *,
     lead_id: int,
     limit: int = 50,
+    tenant_id: int | None = None,
 ) -> list[LeadActivityEvidence]:
     """Return recent activity evidence for one lead."""
 
-    if lead_id <= 0:
+    _validate_optional_tenant_id(tenant_id)
+    if isinstance(lead_id, bool) or lead_id <= 0:
         raise ValueError("lead_id must be positive")
 
     if not 1 <= limit <= 100:
@@ -113,7 +128,7 @@ def get_lead_activity_history(
 
     rows = session.execute(
         LEAD_ACTIVITY_HISTORY_QUERY,
-        {"lead_id": lead_id, "limit": limit},
+        {"lead_id": lead_id, "limit": limit, "tenant_id": tenant_id},
     ).mappings().all()
 
     results: list[LeadActivityEvidence] = []

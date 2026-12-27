@@ -36,7 +36,7 @@ def test_follow_up_tasks_overdue_and_workload():
             return t if t and t.tenant_id == tenant_id else None
         def list_tasks(self, *, tenant_id, task_status=None, assigned_team_member_id=None, lead_id=None, limit=50):
             return [t for t in self.tasks.values() if t.tenant_id == tenant_id]
-        def update_status(self, *, tenant_id, task_id, new_status, completion_note=None, completed_at_utc=None):
+        def update_status(self, *, tenant_id, task_id, new_status, completion_note=None, completed_at_utc=None, expected_status=None):
             t = self.tasks[task_id].model_copy(update={"task_status": new_status, "completed_at_utc": completed_at_utc})
             self.tasks[task_id] = t
             return t

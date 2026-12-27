@@ -78,7 +78,7 @@ def test_crm_duplicate_detection_stage_machine_and_private_note_safety():
             rows = [l for l in self.leads.values() if l.tenant_id == tenant_id]
             return rows, len(rows)
 
-        def update_lead_stage(self, *, tenant_id, lead_id, new_stage, closed_at_utc, closed_reason):
+        def update_lead_stage(self, *, tenant_id, lead_id, new_stage, closed_at_utc, closed_reason, expected_stage=None):
             l = self.leads[lead_id].model_copy(
                 update={"stage": new_stage, "closed_at_utc": closed_at_utc, "closed_reason": closed_reason}
             )
@@ -170,4 +170,4 @@ def test_get_lead_activity_history_maps_database_columns() -> None:
 
     statement, parameters = session.execute.call_args.args
     assert "FROM lead_activities" in str(statement)
-    assert parameters == {"lead_id": 101, "limit": 20}
+    assert parameters == {"lead_id": 101, "limit": 20, "tenant_id": None}

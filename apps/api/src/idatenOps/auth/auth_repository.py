@@ -14,6 +14,7 @@ from idatenops.auth.auth_models import (
     IdentityType,
     UserAccountRecord,
 )
+from idatenops.infrastructure.errors import AuthenticationError
 
 
 def _utc_naive(dt: datetime | None) -> datetime | None:
@@ -77,12 +78,12 @@ class AuthRepository(Protocol):
         expires_at: datetime,
     ) -> int: ...
     def get_invitation_by_token_hash(self, token_sha256: str) -> dict[str, Any] | None: ...
-    def mark_invitation_accepted(self, invitation_id: int, *, at_utc: datetime) -> None: ...
+    def mark_invitation_accepted(self, invitation_id: int, *, at_utc: datetime) -> bool | None: ...
     def store_password_reset(
         self, *, user_id: int, token_sha256: str, expires_at: datetime
     ) -> int: ...
     def get_password_reset_by_token_hash(self, token_sha256: str) -> dict[str, Any] | None: ...
-    def mark_password_reset_consumed(self, reset_id: int, *, at_utc: datetime) -> None: ...
+    def mark_password_reset_consumed(self, reset_id: int, *, at_utc: datetime) -> bool | None: ...
     def grant_permissions(
         self, *, user_id: int, permission_codes: list[str], granted_by_user_id: int
     ) -> None: ...
@@ -151,12 +152,19 @@ class MySQLAuthRepository:
                 ),
                 {"scope": tenant_id, "email": email.strip()},
             ).mappings().first()
-        else:
-            row = self._session.execute(
-                text("SELECT * FROM user_accounts WHERE LOWER(email) = LOWER(:email)"),
-                {"email": email.strip()},
-            ).mappings().first()
-        return self._hydrate_user(row) if row else None
+            return self._hydrate_user(row) if row else None
+        rows = self._session.execute(
+            text(
+                "SELECT * FROM user_accounts WHERE LOWER(email) = LOWER(:email) LIMIT 2"
+            ),
+            {"email": email.strip()},
+        ).mappings().all()
+        if len(rows) > 1:
+            raise AuthenticationError(
+                "Multiple dealership accounts match this email. Specify tenant_id.",
+                error_code="ambiguous_tenant_email",
+            )
+        return self._hydrate_user(rows[0]) if rows else None
 
     def get_user_by_id(self, user_id: int) -> UserAccountRecord | None:
         row = self._session.execute(
@@ -348,11 +356,15 @@ class MySQLAuthRepository:
         ).mappings().first()
         return dict(row) if row else None
 
-    def mark_invitation_accepted(self, invitation_id: int, *, at_utc: datetime) -> None:
-        self._session.execute(
-            text("UPDATE user_invitations SET accepted_at = :at_utc WHERE invitation_id = :iid"),
+    def mark_invitation_accepted(self, invitation_id: int, *, at_utc: datetime) -> bool:
+        res = self._session.execute(
+            text(
+                "UPDATE user_invitations SET accepted_at = :at_utc "
+                "WHERE invitation_id = :iid AND accepted_at IS NULL AND revoked_at IS NULL"
+            ),
             {"iid": invitation_id, "at_utc": _utc_naive(at_utc)},
         )
+        return (res.rowcount or 0) == 1
 
     def store_password_reset(
         self, *, user_id: int, token_sha256: str, expires_at: datetime
@@ -375,11 +387,15 @@ class MySQLAuthRepository:
         ).mappings().first()
         return dict(row) if row else None
 
-    def mark_password_reset_consumed(self, reset_id: int, *, at_utc: datetime) -> None:
-        self._session.execute(
-            text("UPDATE password_reset_tokens SET consumed_at = :at_utc WHERE reset_id = :rid"),
+    def mark_password_reset_consumed(self, reset_id: int, *, at_utc: datetime) -> bool:
+        res = self._session.execute(
+            text(
+                "UPDATE password_reset_tokens SET consumed_at = :at_utc "
+                "WHERE reset_id = :rid AND consumed_at IS NULL"
+            ),
             {"rid": reset_id, "at_utc": _utc_naive(at_utc)},
         )
+        return (res.rowcount or 0) == 1
 
     def grant_permissions(
         self, *, user_id: int, permission_codes: list[str], granted_by_user_id: int

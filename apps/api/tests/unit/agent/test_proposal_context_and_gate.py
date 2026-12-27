@@ -20,6 +20,7 @@ def facts(**overrides):
         eligible_listing_ids=(20,),
         eligible_salesperson_ids=(30,),
         available_slot_ids=(40,),
+        eligible_booking_combinations=((20, 30, 40),),
         policy_evidence_required=True,
         as_of_utc=datetime.now(timezone.utc),
     )

@@ -146,7 +146,6 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     application.state.policy_runtime_lock = Lock()
 
     register_exception_handlers(application)
-    configure_cors(application, allowed_origins=app_settings.cors_allowed_origins)
     application.add_middleware(
         RateLimitMiddleware,
         limiter=SlidingWindowRateLimiter(
@@ -155,6 +154,9 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
         ),
         enabled=app_settings.rate_limit_enabled,
     )
+    # Register CORS outside RateLimitMiddleware (Starlette executes LIFO) so
+    # 429 responses include CORS headers and browsers can read Retry-After.
+    configure_cors(application, allowed_origins=app_settings.cors_allowed_origins)
     application.add_middleware(SecurityHeadersMiddleware)
     application.add_middleware(RequestContextMiddleware)
 

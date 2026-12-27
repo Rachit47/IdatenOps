@@ -776,7 +776,7 @@ CREATE TABLE action_proposals (
   CONSTRAINT fk_proposal_intent_activity FOREIGN KEY (test_drive_intent_activity_id)
     REFERENCES lead_activities(lead_activity_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_proposal_decided_by_user FOREIGN KEY (decided_by_user_id)
-    REFERENCES user_accounts(user_id) ON DELETE SET NULL ON UPDATE RESTRICT,
+    REFERENCES user_accounts(user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_proposal_expiry CHECK (expires_at > created_at),
   CONSTRAINT chk_proposal_decision CHECK (
     (proposal_status = 'pending' AND decision_at IS NULL AND decided_by IS NULL AND decided_by_user_id IS NULL) OR

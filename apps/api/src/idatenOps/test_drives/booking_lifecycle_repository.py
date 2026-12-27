@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from idatenops.infrastructure.errors import ConflictError
 from idatenops.test_drives.booking_lifecycle_models import (
     BookingLifecycleView,
     BookingStatus,
@@ -32,7 +33,9 @@ GET_BOOKING_LIFECYCLE_SQL = text(
     """
     SELECT b.*, s.ends_at_utc AS slot_ends_at_utc
     FROM test_drive_bookings b
-    JOIN test_drive_slots s ON s.test_drive_slot_id = b.test_drive_slot_id
+    JOIN test_drive_slots s
+      ON s.test_drive_slot_id = b.test_drive_slot_id
+     AND s.tenant_id = b.tenant_id
     WHERE b.tenant_id = :tenant_id AND b.test_drive_booking_id = :booking_id
     """
 )
@@ -149,7 +152,12 @@ class MySQLBookingLifecycleRepository:
         return _row_to_booking(row) if row else None
 
     def update_booking_fields(
-        self, *, tenant_id: int, booking_id: int, updates: dict[str, object]
+        self,
+        *,
+        tenant_id: int,
+        booking_id: int,
+        updates: dict[str, object],
+        expected_status: BookingStatus | None = None,
     ) -> BookingLifecycleView:
         sets: list[str] = []
         params: dict[str, Any] = {"tenant_id": tenant_id, "booking_id": booking_id}
@@ -159,13 +167,19 @@ class MySQLBookingLifecycleRepository:
             sets.append(f"{key} = :{key}")
             params[key] = _utc_naive(value) if isinstance(value, datetime) else value
         if sets:
-            self._session.execute(
-                text(
-                    f"UPDATE test_drive_bookings SET {', '.join(sets)} "
-                    "WHERE tenant_id = :tenant_id AND test_drive_booking_id = :booking_id"
-                ),
+            where = "WHERE tenant_id = :tenant_id AND test_drive_booking_id = :booking_id"
+            if expected_status is not None:
+                where += " AND booking_status = :expected_status"
+                params["expected_status"] = expected_status.value
+            res = self._session.execute(
+                text(f"UPDATE test_drive_bookings SET {', '.join(sets)} {where}"),
                 params,
             )
+            if expected_status is not None and (res.rowcount or 0) != 1:
+                raise ConflictError(
+                    "Booking status changed concurrently; please refresh and retry.",
+                    error_code="booking_state_conflict",
+                )
         updated = self.get_booking(tenant_id=tenant_id, booking_id=booking_id)
         if updated is None:
             raise RuntimeError("Updated booking could not be reloaded.")
@@ -183,7 +197,9 @@ class MySQLBookingLifecycleRepository:
             text(
                 f"SELECT b.*, s.ends_at_utc AS slot_ends_at_utc "
                 f"FROM test_drive_bookings b "
-                f"JOIN test_drive_slots s ON s.test_drive_slot_id = b.test_drive_slot_id "
+                f"JOIN test_drive_slots s "
+                f"ON s.test_drive_slot_id = b.test_drive_slot_id "
+                f"AND s.tenant_id = b.tenant_id "
                 f"WHERE {clause} ORDER BY s.starts_at_utc DESC, b.test_drive_booking_id DESC"
             ),
             params,

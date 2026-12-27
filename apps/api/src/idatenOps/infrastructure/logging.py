@@ -49,6 +49,22 @@ _SENSITIVE_EXTRA_KEYS = frozenset({
     "mobile",
     "hidden_reasoning",
     "chain_of_thought",
+    "recipient_handle",
+    "original_filename",
+    "pan",
+    "aadhaar",
+    "license_number",
+    "dl_number",
+    "passport",
+    "vin",
+    "registration_number",
+    "otp",
+    "client_secret",
+    "private_key",
+    "webhook_secret",
+    "smtp_password",
+    "bank_account",
+    "card_number",
 })
 
 
@@ -115,6 +131,12 @@ def configure_logging(*, level: str = "INFO", json_format: bool = True) -> None:
     root = logging.getLogger()
     root.setLevel(getattr(logging, level.upper(), logging.INFO))
     if not json_format:
+        if not root.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(
+                logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+            )
+            root.handlers = [handler]
         return
     if any(isinstance(h.formatter, StructuredJsonFormatter) for h in root.handlers):
         return

@@ -114,6 +114,8 @@ class ProposalApprovalService:
         decision_note: str | None = None,
     ) -> DecisionResult:
         _positive_id(proposal_id, "proposal_id")
+        if tenant_id is not None:
+            _positive_id(tenant_id, "tenant_id")
         if decision not in {"approve", "reject"}:
             raise InvalidDecision("Decision must be approve or reject")
         actor = actor_label.strip() if isinstance(actor_label, str) else ""
@@ -128,11 +130,21 @@ class ProposalApprovalService:
             with self._session_scope_factory() as session:
                 with session.begin():
                     # Match proposal persistence lock order: agent run first,
-                    # then proposal. This avoids a run/proposal lock inversion.
-                    run_ref = session.execute(
-                        text("SELECT agent_run_id FROM action_proposals WHERE action_proposal_id = :proposal_id"),
-                        {"proposal_id": proposal_id},
-                    ).first()
+                    # then proposal. Filter by tenant_id before acquiring locks
+                    # so callers cannot lock or probe another tenant's run.
+                    if tenant_id is not None:
+                        run_ref = session.execute(
+                            text(
+                                "SELECT agent_run_id FROM action_proposals "
+                                "WHERE action_proposal_id = :proposal_id AND tenant_id = :tenant_id"
+                            ),
+                            {"proposal_id": proposal_id, "tenant_id": tenant_id},
+                        ).first()
+                    else:
+                        run_ref = session.execute(
+                            text("SELECT agent_run_id FROM action_proposals WHERE action_proposal_id = :proposal_id"),
+                            {"proposal_id": proposal_id},
+                        ).first()
                     if run_ref is None:
                         raise ProposalNotFound("Proposal does not exist")
                     run_lock = session.execute(
@@ -141,23 +153,32 @@ class ProposalApprovalService:
                     ).first()
                     if run_lock is None:
                         raise ActionExecutionError("The proposal's agent run no longer exists")
-                    proposal = session.execute(
-                        text("""SELECT * FROM action_proposals
-                               WHERE action_proposal_id = :proposal_id FOR UPDATE"""),
-                        {"proposal_id": proposal_id},
-                    ).mappings().first()
+                    if tenant_id is not None:
+                        proposal = session.execute(
+                            text("""SELECT * FROM action_proposals
+                                   WHERE action_proposal_id = :proposal_id
+                                     AND tenant_id = :tenant_id FOR UPDATE"""),
+                            {"proposal_id": proposal_id, "tenant_id": tenant_id},
+                        ).mappings().first()
+                    else:
+                        proposal = session.execute(
+                            text("""SELECT * FROM action_proposals
+                                   WHERE action_proposal_id = :proposal_id FOR UPDATE"""),
+                            {"proposal_id": proposal_id},
+                        ).mappings().first()
                     if proposal is None:
                         raise ProposalNotFound("Proposal does not exist")
-                    if (
-                        tenant_id is not None
-                        and proposal.get("tenant_id") is not None
-                        and int(proposal["tenant_id"]) != tenant_id
+                    if tenant_id is not None and (
+                        proposal.get("tenant_id") is None
+                        or int(proposal["tenant_id"]) != tenant_id
                     ):
                         raise ProposalNotFound("Proposal does not exist")
 
                     status = str(proposal["proposal_status"])
                     action_type = str(proposal["action_type"])
                     if status == "approved":
+                        if decision == "reject":
+                            raise InvalidDecision("Proposal is already approved")
                         existing = self._load_executed_record(session, proposal_id, action_type)
                         if existing is not None:
                             record_type, record_id = existing
@@ -271,20 +292,36 @@ class ProposalApprovalService:
     ) -> str | None:
         if proposal["expires_at"] <= now:
             return "proposal_expired"
-        if not self._policy_evidence_is_current(session, proposal, now.date()):
+        proposal_tenant_id = (
+            int(proposal["tenant_id"])
+            if proposal.get("tenant_id") is not None
+            else None
+        )
+        if not self._policy_evidence_is_current(
+            session, proposal, now.date(), tenant_id=proposal_tenant_id
+        ):
             return "policy_evidence_unavailable"
 
-        lead = session.execute(
-            text("""SELECT l.lead_id, l.tenant_id, l.location_id, l.stage, p.contact_permission
-                   FROM sales_leads l JOIN prospects p ON p.prospect_id = l.prospect_id
-                   WHERE l.lead_id = :lead_id FOR UPDATE"""),
-            {"lead_id": proposal["lead_id"]},
-        ).mappings().first()
+        if proposal_tenant_id is not None:
+            lead = session.execute(
+                text("""SELECT l.lead_id, l.tenant_id, l.location_id, l.stage, p.contact_permission
+                       FROM sales_leads l JOIN prospects p ON p.prospect_id = l.prospect_id
+                       WHERE l.lead_id = :lead_id AND l.tenant_id = :tenant_id FOR UPDATE"""),
+                {"lead_id": proposal["lead_id"], "tenant_id": proposal_tenant_id},
+            ).mappings().first()
+        else:
+            lead = session.execute(
+                text("""SELECT l.lead_id, l.tenant_id, l.location_id, l.stage, p.contact_permission
+                       FROM sales_leads l JOIN prospects p ON p.prospect_id = l.prospect_id
+                       WHERE l.lead_id = :lead_id FOR UPDATE"""),
+                {"lead_id": proposal["lead_id"]},
+            ).mappings().first()
         if lead is None or lead["stage"] in {"won", "lost", "invalid"}:
             return "lead_not_open"
-        if proposal.get("tenant_id") is not None and lead.get("tenant_id") is not None:
-            if int(proposal["tenant_id"]) != int(lead["tenant_id"]):
-                return "tenant_mismatch"
+        if proposal_tenant_id is not None and (
+            lead.get("tenant_id") is None or proposal_tenant_id != int(lead["tenant_id"])
+        ):
+            return "tenant_mismatch"
 
         if proposal["action_type"] == "create_follow_up_task":
             return self._execute_follow_up(
@@ -298,7 +335,13 @@ class ProposalApprovalService:
 
 
     @staticmethod
-    def _policy_evidence_is_current(session: Session, proposal: Any, as_of) -> bool:
+    def _policy_evidence_is_current(
+        session: Session,
+        proposal: Any,
+        as_of,
+        *,
+        tenant_id: int | None = None,
+    ) -> bool:
         """Recheck every cited chunk against approved, effective MySQL policy rows."""
         raw = proposal["policy_citations"]
         if raw is None:
@@ -321,17 +364,30 @@ class ProposalApprovalService:
             chunk_ids.append(chunk_id)
         if len(chunk_ids) != len(set(chunk_ids)):
             return False
-        rows = session.execute(
-            text("""SELECT pc.policy_chunk_id
+        if tenant_id is not None:
+            stmt = text("""SELECT pc.policy_chunk_id
+                   FROM policy_chunks pc
+                   JOIN policy_documents pd ON pd.policy_document_id = pc.policy_document_id
+                   WHERE pc.policy_chunk_id IN :chunk_ids
+                     AND pd.tenant_id = :tenant_id
+                     AND LOWER(pd.status) = 'approved'
+                     AND (pd.effective_from IS NULL OR pd.effective_from <= :as_of)
+                     AND (pd.effective_to IS NULL OR pd.effective_to >= :as_of)
+                   ORDER BY pc.policy_chunk_id
+                   FOR SHARE""").bindparams(bindparam("chunk_ids", expanding=True))
+            params = {"chunk_ids": tuple(chunk_ids), "tenant_id": tenant_id, "as_of": as_of}
+        else:
+            stmt = text("""SELECT pc.policy_chunk_id
                    FROM policy_chunks pc
                    JOIN policy_documents pd ON pd.policy_document_id = pc.policy_document_id
                    WHERE pc.policy_chunk_id IN :chunk_ids
                      AND LOWER(pd.status) = 'approved'
                      AND (pd.effective_from IS NULL OR pd.effective_from <= :as_of)
                      AND (pd.effective_to IS NULL OR pd.effective_to >= :as_of)
-                   FOR UPDATE""").bindparams(__import__("sqlalchemy").bindparam("chunk_ids", expanding=True)),
-            {"chunk_ids": tuple(chunk_ids), "as_of": as_of},
-        ).scalars().all()
+                   ORDER BY pc.policy_chunk_id
+                   FOR SHARE""").bindparams(bindparam("chunk_ids", expanding=True))
+            params = {"chunk_ids": tuple(chunk_ids), "as_of": as_of}
+        rows = session.execute(stmt, params).scalars().all()
         return {int(value) for value in rows} == set(chunk_ids)
 
     def _execute_follow_up(
@@ -359,12 +415,30 @@ class ProposalApprovalService:
         if not permission.allowed:
             return permission.reason_code
 
-        assignee = session.execute(
-            text("""SELECT team_member_id FROM team_members
-                   WHERE team_member_id = :assignee_id AND location_id = :location_id
-                     AND is_active = TRUE FOR UPDATE"""),
-            {"assignee_id": assignee_id, "location_id": lead["location_id"]},
-        ).first()
+        resolved_tenant_id = (
+            int(lead["tenant_id"])
+            if lead.get("tenant_id") is not None
+            else (int(proposal["tenant_id"]) if proposal.get("tenant_id") is not None else None)
+        )
+        if resolved_tenant_id is not None:
+            assignee = session.execute(
+                text("""SELECT team_member_id FROM team_members
+                       WHERE team_member_id = :assignee_id AND location_id = :location_id
+                         AND tenant_id = :tenant_id
+                         AND is_active = TRUE FOR UPDATE"""),
+                {
+                    "assignee_id": assignee_id,
+                    "location_id": lead["location_id"],
+                    "tenant_id": resolved_tenant_id,
+                },
+            ).first()
+        else:
+            assignee = session.execute(
+                text("""SELECT team_member_id FROM team_members
+                       WHERE team_member_id = :assignee_id AND location_id = :location_id
+                         AND is_active = TRUE FOR UPDATE"""),
+                {"assignee_id": assignee_id, "location_id": lead["location_id"]},
+            ).first()
         if assignee is None:
             return "assignee_not_eligible"
 
@@ -378,11 +452,6 @@ class ProposalApprovalService:
             "Review and record the buyer's contact permission. Do not contact the buyer."
             if permission_review_only
             else proposal["task_instructions"] or "Review this lead and decide the next internal step."
-        )
-        resolved_tenant_id = (
-            int(lead["tenant_id"])
-            if lead.get("tenant_id") is not None
-            else (int(proposal["tenant_id"]) if proposal.get("tenant_id") is not None else None)
         )
         session.execute(
             text("""INSERT INTO follow_up_tasks (
@@ -423,6 +492,9 @@ class ProposalApprovalService:
             return "test_drive_details_invalid"
 
         try:
+            lead_tenant_id = (
+                int(lead["tenant_id"]) if lead.get("tenant_id") is not None else None
+            )
             self._booking_service.book_in_transaction(
                 session,
                 lead_id=int(proposal["lead_id"]),
@@ -436,6 +508,7 @@ class ProposalApprovalService:
                 actor_label=actor,
                 correlation_uuid=str(proposal["proposal_uuid"]),
                 agent_run_id=int(proposal["agent_run_id"]),
+                tenant_id=lead_tenant_id,
                 now_utc=now.replace(tzinfo=timezone.utc),
             )
         except BookingNotEligible as exc:

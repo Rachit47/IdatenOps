@@ -85,16 +85,42 @@ STAFF_PERFORMANCE_SQL = text(
     SELECT
         tm.team_member_id,
         tm.display_name,
-        COUNT(DISTINCT sl.lead_id) AS leads_assigned,
-        COUNT(DISTINCT CASE WHEN sl.stage = 'won' THEN sl.lead_id END) AS leads_won,
-        COUNT(DISTINCT CASE WHEN ft.task_status = 'completed' THEN ft.follow_up_task_id END) AS tasks_completed,
-        COUNT(DISTINCT CASE WHEN tb.booking_status = 'completed' THEN tb.test_drive_booking_id END) AS test_drives_completed
+        COALESCE(ls.leads_assigned, 0) AS leads_assigned,
+        COALESCE(ls.leads_won, 0) AS leads_won,
+        COALESCE(ts.tasks_completed, 0) AS tasks_completed,
+        COALESCE(bs.test_drives_completed, 0) AS test_drives_completed
     FROM team_members tm
-    LEFT JOIN sales_leads sl ON sl.assigned_team_member_id = tm.team_member_id AND sl.tenant_id = :tenant_id
-    LEFT JOIN follow_up_tasks ft ON ft.assigned_team_member_id = tm.team_member_id AND ft.tenant_id = :tenant_id
-    LEFT JOIN test_drive_bookings tb ON tb.assigned_team_member_id = tm.team_member_id AND tb.tenant_id = :tenant_id
+    LEFT JOIN (
+        SELECT
+            assigned_team_member_id,
+            COUNT(*) AS leads_assigned,
+            SUM(CASE WHEN stage = 'won' THEN 1 ELSE 0 END) AS leads_won
+        FROM sales_leads
+        WHERE tenant_id = :tenant_id
+          AND assigned_team_member_id IS NOT NULL
+        GROUP BY assigned_team_member_id
+    ) ls ON ls.assigned_team_member_id = tm.team_member_id
+    LEFT JOIN (
+        SELECT
+            assigned_team_member_id,
+            COUNT(*) AS tasks_completed
+        FROM follow_up_tasks
+        WHERE tenant_id = :tenant_id
+          AND task_status = 'completed'
+          AND assigned_team_member_id IS NOT NULL
+        GROUP BY assigned_team_member_id
+    ) ts ON ts.assigned_team_member_id = tm.team_member_id
+    LEFT JOIN (
+        SELECT
+            assigned_team_member_id,
+            COUNT(*) AS test_drives_completed
+        FROM test_drive_bookings
+        WHERE tenant_id = :tenant_id
+          AND booking_status = 'completed'
+          AND assigned_team_member_id IS NOT NULL
+        GROUP BY assigned_team_member_id
+    ) bs ON bs.assigned_team_member_id = tm.team_member_id
     WHERE tm.tenant_id = :tenant_id
-    GROUP BY tm.team_member_id, tm.display_name
     ORDER BY leads_won DESC, leads_assigned DESC
     """
 )
@@ -107,6 +133,27 @@ class BusinessReportsRepository(Protocol):
 class MySQLBusinessReportsRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def fetch_overdue_returns_count(self, *, tenant_id: int, now_utc: datetime) -> int:
+        now_naive = now_utc.astimezone(timezone.utc).replace(tzinfo=None)
+        return int(
+            self._session.execute(
+                text(
+                    """
+                    SELECT COUNT(*)
+                    FROM test_drive_bookings b
+                    JOIN test_drive_slots s
+                      ON s.test_drive_slot_id = b.test_drive_slot_id
+                     AND s.tenant_id = b.tenant_id
+                    WHERE b.tenant_id = :tenant_id
+                      AND b.booking_status = 'checked_out'
+                      AND b.actual_return_at_utc IS NULL
+                      AND s.ends_at_utc < :now_utc
+                    """
+                ),
+                {"tenant_id": tenant_id, "now_utc": now_naive},
+            ).scalar_one()
+        )
 
     def fetch_raw_metrics(self, *, tenant_id: int, now_utc: datetime) -> dict[str, Any]:
         now_naive = now_utc.astimezone(timezone.utc).replace(tzinfo=None)

@@ -196,6 +196,7 @@ class CRMService:
             new_stage=new_stage,
             closed_at_utc=closed_at,
             closed_reason=reason.strip() if reason else None,
+            expected_stage=lead.stage,
         )
         if self._audit:
             self._audit.record(

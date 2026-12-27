@@ -234,7 +234,7 @@ class SQLAlchemyTraceRecorder:
             raise ValueError("tenant_id must be a positive integer when provided")
 
         find_existing = text(
-            "SELECT agent_run_id, run_type FROM agent_runs "
+            "SELECT agent_run_id, run_type, tenant_id FROM agent_runs "
             "WHERE run_uuid = :run_uuid FOR UPDATE"
         )
         statement = text(
@@ -269,6 +269,21 @@ class SQLAlchemyTraceRecorder:
                             raise TracePersistenceError(
                                 "Run UUID is already used by another run type"
                             )
+                        if (
+                            existing.get("tenant_id") is not None
+                            and tenant_id is not None
+                            and int(existing["tenant_id"]) != tenant_id
+                        ):
+                            raise TracePersistenceError(
+                                "Run UUID belongs to another tenant"
+                            )
+                        if (
+                            existing.get("tenant_id") is not None
+                            and tenant_id is None
+                        ):
+                            raise TracePersistenceError(
+                                "Run UUID belongs to another tenant"
+                            )
                         return int(existing["agent_run_id"])
                     result = session.execute(statement, parameters)
                     run_id = result.lastrowid
@@ -282,10 +297,17 @@ class SQLAlchemyTraceRecorder:
             try:
                 with self._session_scope_factory() as session:
                     existing = session.execute(
-                        text("SELECT agent_run_id, run_type FROM agent_runs WHERE run_uuid = :run_uuid"),
+                        text("SELECT agent_run_id, run_type, tenant_id FROM agent_runs WHERE run_uuid = :run_uuid"),
                         {"run_uuid": run_uuid},
                     ).mappings().first()
-                if existing is not None and existing["run_type"] == run_type:
+                if (
+                    existing is not None
+                    and existing["run_type"] == run_type
+                    and (
+                        existing.get("tenant_id") is None
+                        or (tenant_id is not None and int(existing["tenant_id"]) == tenant_id)
+                    )
+                ):
                     return int(existing["agent_run_id"])
             except Exception:
                 pass
@@ -325,7 +347,7 @@ class SQLAlchemyTraceRecorder:
         )
 
         lock_run = text(
-            "SELECT agent_run_id FROM agent_runs "
+            "SELECT agent_run_id, run_status FROM agent_runs "
             "WHERE agent_run_id = :run_id FOR UPDATE"
         )
         next_sequence = text(
@@ -349,11 +371,13 @@ class SQLAlchemyTraceRecorder:
         try:
             with self._session_scope_factory() as session:
                 with session.begin():
-                    existing_run_id = session.execute(
+                    locked_run = session.execute(
                         lock_run, {"run_id": run_id}
-                    ).scalar_one_or_none()
-                    if existing_run_id is None:
+                    ).mappings().first()
+                    if locked_run is None:
                         raise TracePersistenceError("Agent run does not exist")
+                    if locked_run.get("run_status") not in (None, TraceRunStatus.RUNNING.value):
+                        raise TracePersistenceError("Cannot append events to a completed agent run")
 
                     sequence = session.execute(
                         next_sequence, {"run_id": run_id}
@@ -406,6 +430,7 @@ class SQLAlchemyTraceRecorder:
                 error_summary = :error_summary,
                 completed_at = UTC_TIMESTAMP(3)
             WHERE agent_run_id = :run_id
+              AND run_status = 'running'
             """
         )
         try:

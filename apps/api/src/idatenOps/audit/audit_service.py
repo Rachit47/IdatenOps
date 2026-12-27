@@ -135,8 +135,8 @@ class MySQLAuditRepository:
                 "action_outcome": entry.action_outcome,
                 "validation_result": entry.validation_result,
                 "approval_ref": entry.approval_ref,
-                "before_state": json.dumps(_sanitize_state(entry.before_state)) if entry.before_state is not None else None,
-                "after_state": json.dumps(_sanitize_state(entry.after_state)) if entry.after_state is not None else None,
+                "before_state": json.dumps(_sanitize_state(entry.before_state), allow_nan=False) if entry.before_state is not None else None,
+                "after_state": json.dumps(_sanitize_state(entry.after_state), allow_nan=False) if entry.after_state is not None else None,
                 "correlation_uuid": entry.correlation_uuid,
             },
         )

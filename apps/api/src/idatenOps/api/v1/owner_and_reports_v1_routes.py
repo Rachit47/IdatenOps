@@ -29,8 +29,9 @@ from idatenops.owner.workflow_controls_repository import MySQLWorkflowControlsRe
 from idatenops.reports.business_reports_models import BusinessReportsSnapshot
 from idatenops.reports.business_reports_repository import MySQLBusinessReportsRepository
 from idatenops.reports.business_reports_service import BusinessReportsService
+from idatenops.auth.auth_models import IdentityType
 from idatenops.tenancy.tenant_context import TenantContext
-from idatenops.tenancy.tenant_dependencies import require_permission
+from idatenops.tenancy.tenant_dependencies import require_identity, require_permission
 
 router = APIRouter(prefix="/api/v1", tags=["Owner, Reports & Proposals (v1)"])
 
@@ -135,9 +136,9 @@ def update_owner_workflow(
     summary="Safe runtime latency, workflow, and cost metrics snapshot",
 )
 def get_observability_metrics(
-    ctx: Annotated[TenantContext, Depends(require_permission("observability.read"))],
+    actor: Annotated[object, Depends(require_identity(IdentityType.PLATFORM_ADMIN))],
 ) -> dict[str, Any]:
-    del ctx
+    del actor
     return get_metrics_registry().snapshot()
 
 

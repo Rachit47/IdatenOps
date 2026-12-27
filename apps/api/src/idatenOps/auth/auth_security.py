@@ -15,12 +15,15 @@ from idatenops.auth.auth_models import AuthenticatedActor, IdentityType
 from idatenops.infrastructure.errors import AuthenticationError
 
 _MIN_PASSWORD_LENGTH = 10
+_MAX_BCRYPT_BYTES = 72
 
 
 def validate_password_strength(password: str) -> None:
     """Enforce baseline password hygiene."""
     if not isinstance(password, str) or len(password) < _MIN_PASSWORD_LENGTH:
         raise ValueError(f"Password must be at least {_MIN_PASSWORD_LENGTH} characters long.")
+    if len(password.encode("utf-8")) > _MAX_BCRYPT_BYTES:
+        raise ValueError(f"Password must not exceed {_MAX_BCRYPT_BYTES} UTF-8 bytes.")
     if password.lower() in {"password123", "1234567890", "changeme123", "idatenops123"}:
         raise ValueError("Password is too common; choose a stronger password.")
     if password.isalpha() or password.isdigit():

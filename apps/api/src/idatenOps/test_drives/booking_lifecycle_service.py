@@ -102,6 +102,7 @@ class TestDriveLifecycleService:
         if booking is None:
             raise NotFoundError("Test-drive booking not found.")
         ctx.assert_record_tenant(booking.tenant_id)
+        ctx.assert_location_access(booking.location_id)
         return booking
 
     def record_confirmation(
@@ -114,6 +115,7 @@ class TestDriveLifecycleService:
             tenant_id=ctx.tenant_id,
             booking_id=booking_id,
             updates={"customer_confirmation_status": status.value},
+            expected_status=BookingStatus.SCHEDULED,
         )
         if self._audit:
             self._audit.record(
@@ -139,6 +141,7 @@ class TestDriveLifecycleService:
                 "booking_status": BookingStatus.CHECKED_OUT.value,
                 "checked_out_at_utc": now,
             },
+            expected_status=BookingStatus.SCHEDULED,
         )
         if self._audit:
             self._audit.record(
@@ -166,6 +169,7 @@ class TestDriveLifecycleService:
                 "booking_status": BookingStatus.RETURNED.value,
                 "actual_return_at_utc": now,
             },
+            expected_status=BookingStatus.CHECKED_OUT,
         )
         if self._audit:
             self._audit.record(
@@ -204,6 +208,7 @@ class TestDriveLifecycleService:
                 "outcome_note": outcome_note.strip() if outcome_note else None,
                 "completed_at_utc": now,
             },
+            expected_status=BookingStatus.RETURNED,
         )
         if self._audit:
             self._audit.record(
@@ -237,6 +242,7 @@ class TestDriveLifecycleService:
                 "cancelled_at_utc": now,
                 "cancellation_reason": reason.strip(),
             },
+            expected_status=BookingStatus.SCHEDULED,
         )
         if self._audit:
             self._audit.record(
@@ -273,6 +279,7 @@ class TestDriveLifecycleService:
                 "booking_status": BookingStatus.NO_SHOW.value,
                 "no_show_at_utc": now,
             },
+            expected_status=BookingStatus.SCHEDULED,
         )
         if self._audit:
             self._audit.record(

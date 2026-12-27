@@ -8,6 +8,7 @@ and verifies SHA-256 digests on read.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 import re
 from pathlib import Path
@@ -37,7 +38,17 @@ class LocalDocumentStorageAdapter:
                 "Invalid document storage key.",
                 error_code="invalid_storage_key",
             )
-        target = (self._root / storage_key).resolve()
+        candidate = self._root / storage_key
+        if candidate.is_symlink() or any(
+            parent.is_symlink()
+            for parent in candidate.parents
+            if parent != self._root and self._root in parent.parents
+        ):
+            raise ValidationAppError(
+                "Symlink paths are not permitted in document storage.",
+                error_code="symlink_blocked",
+            )
+        target = candidate.resolve()
         try:
             target.relative_to(self._root)
         except ValueError as exc:
@@ -51,7 +62,7 @@ class LocalDocumentStorageAdapter:
         if not content:
             raise ValidationAppError("Document content must not be empty.")
         actual = hashlib.sha256(content).hexdigest()
-        if actual != expected_sha256.lower():
+        if not hmac.compare_digest(actual, expected_sha256.lower()):
             raise ValidationAppError(
                 "Document integrity check failed (SHA-256 mismatch).",
                 error_code="document_hash_mismatch",
@@ -77,7 +88,7 @@ class LocalDocumentStorageAdapter:
         content = target.read_bytes()
         if expected_sha256 is not None:
             actual = hashlib.sha256(content).hexdigest()
-            if actual != expected_sha256.lower():
+            if not hmac.compare_digest(actual, expected_sha256.lower()):
                 raise ValidationAppError(
                     "Stored document integrity verification failed.",
                     error_code="document_corrupted",

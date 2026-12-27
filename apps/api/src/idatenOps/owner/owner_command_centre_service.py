@@ -137,11 +137,31 @@ class OwnerCommandCentreService:
         self,
         ctx: TenantContext,
         *,
-        overdue_returns_count: int = 0,
+        overdue_returns_count: int | None = None,
     ) -> OwnerDashboardSnapshot:
         reports = self._reports.get_snapshot(ctx)
-        telemetry = self._metrics.snapshot()
-        counters = telemetry.get("counters", {})
+        if overdue_returns_count is None:
+            fetcher = getattr(
+                getattr(self._reports, "_repo", None),
+                "fetch_overdue_returns_count",
+                None,
+            )
+            if fetcher is not None:
+                from datetime import datetime, timezone
+
+                overdue_returns_count = int(
+                    fetcher(tenant_id=ctx.tenant_id, now_utc=datetime.now(timezone.utc))
+                )
+            else:
+                overdue_returns_count = 0
+        # Process-wide MetricsRegistry is not tenant-partitioned; expose raw
+        # global telemetry only to platform admins to prevent cross-tenant leakage.
+        if ctx.actor.is_platform_admin:
+            telemetry = self._metrics.snapshot()
+            counters = telemetry.get("counters", {})
+        else:
+            telemetry = {}
+            counters = {}
 
         alerts: list[OperationalAlertView] = []
         if overdue_returns_count > 0:

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from idatenops.infrastructure.errors import ConflictError
 from idatenops.follow_ups.follow_up_task_models import (
     FollowUpTaskCreate,
     FollowUpTaskView,
@@ -151,17 +152,34 @@ class MySQLFollowUpTaskRepository:
         new_status: TaskStatus,
         completion_note: str | None = None,
         completed_at_utc: datetime | None = None,
+        expected_status: TaskStatus | None = None,
     ) -> FollowUpTaskView:
-        self._session.execute(
-            UPDATE_TASK_STATUS_SQL,
-            {
-                "tenant_id": tenant_id,
-                "task_id": task_id,
-                "new_status": new_status.value,
-                "completion_note": completion_note,
-                "completed_at": _utc_naive(completed_at_utc),
-            },
-        )
+        params: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "task_id": task_id,
+            "new_status": new_status.value,
+            "completion_note": completion_note,
+            "completed_at": _utc_naive(completed_at_utc),
+        }
+        if expected_status is not None:
+            params["expected_status"] = expected_status.value
+            res = self._session.execute(
+                text(
+                    "UPDATE follow_up_tasks "
+                    "SET task_status = :new_status, completion_note = :completion_note, "
+                    "completed_at = :completed_at "
+                    "WHERE tenant_id = :tenant_id AND follow_up_task_id = :task_id "
+                    "AND task_status = :expected_status"
+                ),
+                params,
+            )
+            if (res.rowcount or 0) != 1:
+                raise ConflictError(
+                    "Follow-up task status changed concurrently; please refresh and retry.",
+                    error_code="task_state_conflict",
+                )
+        else:
+            self._session.execute(UPDATE_TASK_STATUS_SQL, params)
         updated = self.get_task(tenant_id=tenant_id, task_id=task_id)
         if updated is None:
             raise RuntimeError("Updated follow-up task could not be reloaded.")

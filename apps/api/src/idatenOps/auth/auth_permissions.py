@@ -132,6 +132,11 @@ def validate_permissions_for_identity(
         if forbidden:
             raise ValueError("Customer identity cannot receive internal permissions.")
 
+    if identity_type is not IdentityType.PLATFORM_ADMIN and "platform.manage" in permissions:
+        raise ValueError(
+            f"{identity_type.value} identity cannot hold human-only platform.manage permission."
+        )
+
     if identity_type in {IdentityType.AI_AGENT, IdentityType.SYSTEM}:
         forbidden = set(permissions) & HUMAN_ONLY_PERMISSIONS
         if forbidden:

@@ -64,7 +64,10 @@ def test_smtp_email_provider_fails_closed_and_enforces_starttls():
             events.append(("connect", host, port))
         def __enter__(self): return self
         def __exit__(self, *_a): return False
-        def starttls(self): events.append(("starttls",))
+        def starttls(self, *, context=None):
+            assert context is not None
+            assert context.check_hostname is True
+            events.append(("starttls", "verified"))
         def login(self, user, _pw): events.append(("login", user))
         def send_message(self, msg): events.append(("send", msg["To"], msg["Subject"]))
 
@@ -74,6 +77,6 @@ def test_smtp_email_provider_fails_closed_and_enforces_starttls():
     )
     r1 = provider.send(recipient="buyer@example.com", subject="Slot Reminder", body="See you", idempotency_key="k1")
     assert r1.success is True
-    assert ("starttls",) in events
+    assert ("starttls", "verified") in events
     assert ("login", "u") in events
     assert ("send", "buyer@example.com", "Slot Reminder") in events

@@ -24,6 +24,8 @@ class EvidenceStatus(StrEnum):
 class PolicyQuestion:
     text: str
     as_of: date
+    tenant_id: int | None = None
+    allowed_audiences: frozenset[str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +65,12 @@ class PolicyEvidenceNode:
             state.evidence_status = EvidenceStatus.NOT_REQUESTED
             return state
         try:
-            result = self._retriever.retrieve(question.text, as_of=question.as_of)
+            kwargs: dict[str, object] = {"as_of": question.as_of}
+            if question.tenant_id is not None:
+                kwargs["tenant_id"] = question.tenant_id
+            if question.allowed_audiences is not None:
+                kwargs["allowed_audiences"] = question.allowed_audiences
+            result = self._retriever.retrieve(question.text, **kwargs)
         except Exception as exc:
             # Store a safe class-based code only. Never store exception text,
             # which may contain SQL, credentials, prompts, or user data.

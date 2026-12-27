@@ -53,7 +53,7 @@ def test_inventory_public_projection_and_checkout_guard():
                 and (params.body_type is None or i.body_type == params.body_type)
             ]
             return res, len(res)
-        def update_listing_status(self, *, tenant_id, listing_id, new_status, sold_at_utc=None):
+        def update_listing_status(self, *, tenant_id, listing_id, new_status, sold_at_utc=None, expected_status=None):
             i = self.items[listing_id].model_copy(update={"listing_status": new_status, "sold_at_utc": sold_at_utc})
             self.items[listing_id] = i
             return i

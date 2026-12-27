@@ -167,6 +167,22 @@ class MySQLProposalDraftStore:
                 ).mappings().first()
                 if run_row is None or str(run_row["run_uuid"]) != run_uuid:
                     raise ProposalPersistenceError("Agent run reference is invalid")
+                run_tenant_id = (
+                    int(run_row["tenant_id"])
+                    if run_row.get("tenant_id") is not None
+                    else None
+                )
+                if run_tenant_id is not None:
+                    lead_tenant = session.execute(
+                        text("SELECT tenant_id FROM sales_leads WHERE lead_id = :lead_id"),
+                        {"lead_id": values["lead_id"]},
+                    ).first()
+                    if (
+                        lead_tenant is None
+                        or lead_tenant[0] is None
+                        or int(lead_tenant[0]) != run_tenant_id
+                    ):
+                        raise ProposalPersistenceError("Lead does not belong to the agent run tenant")
                 existing = session.execute(
                     text("""SELECT action_proposal_id, action_type, lead_id, title, task_instructions,
                                   proposed_assignee_team_member_id, proposed_due_at,
@@ -180,7 +196,7 @@ class MySQLProposalDraftStore:
                     return self._existing_id_or_conflict(existing, values)
                 insert_values = {
                     **values,
-                    "tenant_id": int(run_row["tenant_id"]) if run_row.get("tenant_id") is not None else None,
+                    "tenant_id": run_tenant_id,
                 }
                 result = session.execute(
                     text("""INSERT INTO action_proposals (

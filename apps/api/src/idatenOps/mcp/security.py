@@ -139,9 +139,30 @@ class LocalOnlyMCPMiddleware:
 
         client = scope.get("client")
         client_host = client[0] if client else None
-        headers = dict(scope.get("headers", []))
-        host_header = headers.get(b"host", b"").decode("latin-1")
-        origin_header = headers.get(b"origin", b"").decode("latin-1")
+        raw_headers = scope.get("headers", [])
+        host_values: list[bytes] = []
+        origin_values: list[bytes] = []
+        has_proxy_header = False
+        for raw_name, raw_value in raw_headers:
+            lower_name = raw_name.lower()
+            if lower_name == b"host":
+                host_values.append(raw_value)
+            elif lower_name == b"origin":
+                origin_values.append(raw_value)
+            elif lower_name in {b"x-forwarded-for", b"forwarded", b"x-real-ip"}:
+                has_proxy_header = True
+
+        # Reject duplicate Host/Origin headers and proxied requests on local-only MCP.
+        if (
+            has_proxy_header
+            or len(host_values) > 1
+            or len(origin_values) > 1
+        ):
+            await self._reject(send)
+            return
+
+        host_header = host_values[0].decode("latin-1") if host_values else ""
+        origin_header = origin_values[0].decode("latin-1") if origin_values else ""
         parsed_host = _parse_host_header(host_header)
         host_is_loopback = (
             parsed_host is not None and _is_loopback_host(parsed_host[0])
@@ -194,6 +215,10 @@ class LocalOnlyMCPMiddleware:
             await self.app(scope, receive, send)
             return
 
+        await self._reject(send)
+
+    @staticmethod
+    async def _reject(send) -> None:
         body = json.dumps(
             {"detail": "MCP endpoint is available only from this machine."}
         ).encode("utf-8")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, status
@@ -11,6 +13,7 @@ from sqlalchemy.orm import Session
 from idatenops.auth.auth_models import (
     AcceptInvitationRequest,
     AuthenticatedActor,
+    IdentityType,
     InvitationRequest,
     LoginRequest,
     PasswordResetConfirmRequest,
@@ -22,11 +25,12 @@ from idatenops.auth.auth_models import (
 from idatenops.auth.auth_repository import MySQLAuthRepository
 from idatenops.auth.auth_service import AuthService, to_public_profile
 from idatenops.infrastructure.database import get_db_session
-from idatenops.infrastructure.errors import NotFoundError
+from idatenops.infrastructure.errors import AuthorizationError, NotFoundError, ValidationAppError
 from idatenops.tenancy.tenant_context import TenantContext
 from idatenops.tenancy.tenant_dependencies import get_current_actor, require_permission
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication (v1)"])
+logger = logging.getLogger(__name__)
 
 
 class LoginResponse(BaseModel):
@@ -40,7 +44,8 @@ class InvitationResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     invitation_id: int
-    invitation_token: str
+    invitation_token: str | None = None
+    delivery_status: str = "pending_delivery"
 
 
 class UserActiveUpdateRequest(BaseModel):
@@ -76,6 +81,16 @@ def login(
         device_label=body.device_label,
     )
     session.commit()
+    logger.info(
+        "auth_login_succeeded",
+        extra={
+            "structured_fields": {
+                "user_id": profile.user_id,
+                "tenant_id": profile.tenant_id,
+                "identity_type": profile.identity_type.value,
+            }
+        },
+    )
     return LoginResponse(tokens=tokens, user=profile)
 
 
@@ -98,6 +113,7 @@ def logout(
 ) -> dict[str, bool]:
     revoked = service.logout(refresh_token=body.refresh_token)
     session.commit()
+    logger.info("auth_logout", extra={"structured_fields": {"revoked": revoked}})
     return {"revoked": revoked}
 
 
@@ -115,6 +131,7 @@ def get_me(
 )
 def create_invitation(
     body: InvitationRequest,
+    request: Request,
     ctx: Annotated[TenantContext, Depends(require_permission("users.manage", human_only=True))],
     session: Annotated[Session, Depends(get_db_session)],
     service: Annotated[AuthService, Depends(get_auth_service)],
@@ -128,7 +145,30 @@ def create_invitation(
         expires_in_hours=body.expires_in_hours,
     )
     session.commit()
-    return InvitationResponse(invitation_id=invitation_id, invitation_token=raw_token)
+    logger.info(
+        "auth_invitation_created",
+        extra={
+            "structured_fields": {
+                "invitation_id": invitation_id,
+                "tenant_id": ctx.tenant_id,
+                "actor_id": ctx.actor.user_id,
+                "identity_type": body.identity_type.value,
+            }
+        },
+    )
+    settings = request.app.state.settings
+    if settings.is_production:
+        # Never expose raw invitation tokens in production HTTP responses.
+        return InvitationResponse(
+            invitation_id=invitation_id,
+            invitation_token=None,
+            delivery_status="out_of_band_required",
+        )
+    return InvitationResponse(
+        invitation_id=invitation_id,
+        invitation_token=raw_token,
+        delivery_status="local_dev_returned",
+    )
 
 
 @router.post("/invitations/accept", response_model=UserPublicProfile, status_code=status.HTTP_201_CREATED)
@@ -176,7 +216,22 @@ def update_user_status(
     ctx: Annotated[TenantContext, Depends(require_permission("users.manage", human_only=True))],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> dict[str, object]:
+    if not body.is_active and user_id == ctx.actor.user_id:
+        raise ValidationAppError("You cannot deactivate your own account.")
     repo = MySQLAuthRepository(session)
+    target = repo.get_user_by_id(user_id)
+    if target is None or (
+        not ctx.actor.is_platform_admin and target.tenant_id != ctx.tenant_id
+    ):
+        raise NotFoundError("User not found in this dealership.")
+    if not ctx.actor.is_platform_admin:
+        if target.identity_type is IdentityType.PLATFORM_ADMIN:
+            raise AuthorizationError("Cannot modify a platform administrator account.")
+        if (
+            target.identity_type is IdentityType.DEALERSHIP_OWNER
+            and ctx.actor.identity_type is not IdentityType.DEALERSHIP_OWNER
+        ):
+            raise AuthorizationError("Only a dealership owner or platform admin can modify an owner account.")
     updated = repo.set_user_active(
         tenant_id=ctx.tenant_id if not ctx.actor.is_platform_admin else None,
         user_id=user_id,
@@ -184,5 +239,18 @@ def update_user_status(
     )
     if not updated:
         raise NotFoundError("User not found in this dealership.")
+    if not body.is_active:
+        repo.revoke_all_user_sessions(user_id, revoked_at=datetime.now(timezone.utc))
     session.commit()
+    logger.info(
+        "auth_user_status_changed",
+        extra={
+            "structured_fields": {
+                "actor_id": ctx.actor.user_id,
+                "tenant_id": ctx.tenant_id,
+                "target_user_id": user_id,
+                "is_active": body.is_active,
+            }
+        },
+    )
     return {"user_id": user_id, "is_active": body.is_active}

@@ -46,7 +46,7 @@ def test_test_drive_lifecycle_return_hold_and_explicit_no_show():
         def get_booking(self, *, tenant_id, booking_id):
             b = self.bookings.get(booking_id)
             return b if b and b.tenant_id == tenant_id else None
-        def update_booking_fields(self, *, tenant_id, booking_id, updates):
+        def update_booking_fields(self, *, tenant_id, booking_id, updates, expected_status=None):
             b = BookingLifecycleView.model_validate({**self.bookings[booking_id].model_dump(), **updates})
             self.bookings[booking_id] = b
             return b

@@ -101,6 +101,17 @@ def validate_customer_upload(
     if len(content) > max_bytes:
         raise ValidationAppError(f"File exceeds maximum allowed size ({max_bytes} bytes).")
 
+    # Verify magic bytes match extension and declared MIME type.
+    if suffix == ".pdf":
+        if normalized_mime != "application/pdf" or not content.startswith(b"%PDF-"):
+            raise ValidationAppError("Uploaded PDF content does not match its declared type.")
+    elif suffix == ".png":
+        if normalized_mime != "image/png" or not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValidationAppError("Uploaded PNG content does not match its declared type.")
+    elif suffix in {".jpg", ".jpeg"}:
+        if normalized_mime != "image/jpeg" or not content.startswith(b"\xff\xd8\xff"):
+            raise ValidationAppError("Uploaded JPEG content does not match its declared type.")
+
     digest = hashlib.sha256(content).hexdigest()
     storage_key = f"customer_docs/{uuid4().hex}{suffix}"
     return filename.strip(), storage_key, digest
@@ -160,13 +171,27 @@ class CustomerPortalService:
         _require_customer(ctx)
         return self._inventory.search_public(tenant_id=ctx.tenant_id, params=params)
 
+    def _load_public_catalog_index(
+        self, tenant_id: int, *, max_pages: int = 10
+    ) -> dict[int, PublicVehicleListing]:
+        by_id: dict[int, PublicVehicleListing] = {}
+        page = 1
+        while page <= max_pages:
+            items, total = self._inventory.search_public(
+                tenant_id=tenant_id,
+                params=InventorySearchParams(page=page, page_size=100),
+            )
+            for item in items:
+                by_id[item.listing_id] = item
+            if not items or len(by_id) >= total:
+                break
+            page += 1
+        return by_id
+
     def save_vehicle(self, ctx: TenantContext, *, listing_id: int) -> None:
         _require_customer(ctx)
-        # Ensure listing exists & is public/available within this tenant
-        public_items, _ = self._inventory.search_public(
-            tenant_id=ctx.tenant_id, params=InventorySearchParams(page=1, page_size=100)
-        )
-        if not any(v.listing_id == listing_id for v in public_items):
+        by_id = self._load_public_catalog_index(ctx.tenant_id)
+        if listing_id not in by_id:
             raise NotFoundError("Vehicle is not available for saving.")
         self._repo.save_vehicle(tenant_id=ctx.tenant_id, user_id=ctx.actor.user_id, listing_id=listing_id)
 
@@ -177,10 +202,7 @@ class CustomerPortalService:
         unique_ids = list(dict.fromkeys(listing_ids))
         if not 2 <= len(unique_ids) <= MAX_COMPARE_VEHICLES:
             raise ValidationAppError(f"Select between 2 and {MAX_COMPARE_VEHICLES} vehicles to compare.")
-        public_items, _ = self._inventory.search_public(
-            tenant_id=ctx.tenant_id, params=InventorySearchParams(page=1, page_size=100)
-        )
-        by_id = {v.listing_id: v for v in public_items}
+        by_id = self._load_public_catalog_index(ctx.tenant_id)
         return [by_id[lid] for lid in unique_ids if lid in by_id]
 
     def submit_enquiry(

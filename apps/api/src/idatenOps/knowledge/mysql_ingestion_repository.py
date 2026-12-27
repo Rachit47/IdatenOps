@@ -5,6 +5,7 @@ through to Chroma metadata by the indexing layer; it is not stored in MySQL.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Callable, Iterator
@@ -54,9 +55,21 @@ def _stable_vector_id(
     *,
     tenant_id: int | None = None,
 ) -> str:
-    """Create a deterministic, tenant-safe ID so retries target the same vector."""
-    tenant_prefix = f"t{tenant_id}\x1f" if tenant_id is not None else ""
-    identity = f"{tenant_prefix}{document_code}\x1f{version_label}\x1f{digest}\x1f{chunk_index}"
+    """Create a deterministic, delimiter-safe, tenant-isolated vector ID."""
+    for field_name, field_value in (
+        ("document_code", document_code),
+        ("version_label", version_label),
+    ):
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in field_value):
+            raise ValueError(f"{field_name} must not contain control characters.")
+    if tenant_id is not None and (
+        isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+    ):
+        raise ValueError("tenant_id must be a positive integer.")
+    identity = json.dumps(
+        [tenant_id, document_code, version_label, digest.lower(), chunk_index],
+        separators=(",", ":"),
+    )
     return f"policy-{uuid5(NAMESPACE_URL, identity).hex}"
 
 
@@ -210,18 +223,38 @@ class MySQLPolicyIngestionRepository(IngestionRepository):
         except SQLAlchemyError as exc:
             raise PolicyIngestionPersistenceError("Could not save policy document and chunks in MySQL.") from exc
 
-    def get_vector_record_ids(self, *, policy_document_id: int) -> tuple[str, ...]:
+    def get_vector_record_ids(
+        self,
+        *,
+        policy_document_id: int,
+        tenant_id: int | None = None,
+    ) -> tuple[str, ...]:
         """Return the authoritative vector IDs recorded for one policy document."""
         if isinstance(policy_document_id, bool) or policy_document_id <= 0:
             raise ValueError("policy_document_id must be positive.")
+        if tenant_id is not None and (
+            isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+        ):
+            raise ValueError("tenant_id must be a positive integer.")
         try:
             with self._session_scope_factory() as session:
-                rows = session.execute(text("""
-                    SELECT vector_record_id
-                    FROM policy_chunks
-                    WHERE policy_document_id = :document_id
-                    ORDER BY chunk_index
-                """), {"document_id": policy_document_id}).scalars().all()
+                if tenant_id is not None:
+                    rows = session.execute(text("""
+                        SELECT pc.vector_record_id
+                        FROM policy_chunks AS pc
+                        JOIN policy_documents AS pd
+                          ON pd.policy_document_id = pc.policy_document_id
+                        WHERE pc.policy_document_id = :document_id
+                          AND pd.tenant_id = :tenant_id
+                        ORDER BY pc.chunk_index
+                    """), {"document_id": policy_document_id, "tenant_id": tenant_id}).scalars().all()
+                else:
+                    rows = session.execute(text("""
+                        SELECT vector_record_id
+                        FROM policy_chunks
+                        WHERE policy_document_id = :document_id
+                        ORDER BY chunk_index
+                    """), {"document_id": policy_document_id}).scalars().all()
                 return tuple(str(value) for value in rows if value)
         except SQLAlchemyError as exc:
             raise PolicyIngestionPersistenceError(
@@ -229,11 +262,18 @@ class MySQLPolicyIngestionRepository(IngestionRepository):
             ) from exc
 
     def get_document_for_reindex(
-        self, *, policy_document_id: int
+        self,
+        *,
+        policy_document_id: int,
+        tenant_id: int | None = None,
     ) -> PolicyDocumentForReindex:
         """Load source metadata and stored chunk text from authoritative MySQL."""
         if isinstance(policy_document_id, bool) or policy_document_id <= 0:
             raise ValueError("policy_document_id must be positive.")
+        if tenant_id is not None and (
+            isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+        ):
+            raise ValueError("tenant_id must be a positive integer.")
         try:
             with self._session_scope_factory() as session:
                 rows = session.execute(text("""
@@ -257,8 +297,9 @@ class MySQLPolicyIngestionRepository(IngestionRepository):
                     LEFT JOIN policy_chunks AS pc
                         ON pc.policy_document_id = pd.policy_document_id
                     WHERE pd.policy_document_id = :document_id
+                      AND (:tenant_id IS NULL OR pd.tenant_id = :tenant_id)
                     ORDER BY pc.chunk_index
-                """), {"document_id": policy_document_id}).mappings().all()
+                """), {"document_id": policy_document_id, "tenant_id": tenant_id}).mappings().all()
         except SQLAlchemyError as exc:
             raise PolicyIngestionPersistenceError(
                 "Could not load the policy source and chunks for re-indexing."
@@ -335,7 +376,10 @@ class MySQLPolicyIngestionRepository(IngestionRepository):
     def _required(value: str, field: str, max_length: int) -> str:
         if not isinstance(value, str) or not value.strip() or len(value.strip()) > max_length:
             raise ValueError(f"{field} must contain 1 to {max_length} characters.")
-        return value.strip()
+        cleaned = value.strip()
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+            raise ValueError(f"{field} must not contain control characters.")
+        return cleaned
 
     @staticmethod
     def _validate_chunks(chunks: tuple[NewPolicyChunk, ...] | list[NewPolicyChunk]) -> None:
@@ -377,7 +421,9 @@ class MySQLPolicyIngestionRepository(IngestionRepository):
         return session.execute(text("""
             SELECT policy_document_id, content_sha256
             FROM policy_documents
-            WHERE document_code = :document_code AND version_label = :version_label
+            WHERE tenant_id IS NULL
+              AND document_code = :document_code
+              AND version_label = :version_label
         """), {"document_code": document_code, "version_label": version_label}).mappings().one_or_none()
 
     def _existing_result(self, session: Session, existing, digest: str) -> StoredIngestion:

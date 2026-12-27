@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from idatenops.infrastructure.errors import ConflictError
 from idatenops.leads.crm_models import (
     LeadCreate,
     LeadFilterParams,
@@ -242,8 +243,18 @@ class MySQLCRMRepository:
             clauses.append("LOWER(requested_body_type) = LOWER(:body_type)")
             params["body_type"] = filters.preferred_body_type.strip()
         if filters.search:
-            clauses.append("(lead_code LIKE :search OR requested_make LIKE :search OR requested_model LIKE :search)")
-            params["search"] = f"%{filters.search.strip()}%"
+            escaped = (
+                filters.search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            clauses.append(
+                "(lead_code LIKE :search ESCAPE '\\\\' "
+                "OR requested_make LIKE :search ESCAPE '\\\\' "
+                "OR requested_model LIKE :search ESCAPE '\\\\')"
+            )
+            params["search"] = f"%{escaped}%"
         if filters.overdue_only:
             clauses.append("next_follow_up_at < :now_utc AND stage NOT IN ('won','lost','invalid')")
             params["now_utc"] = _utc_naive(now_utc)
@@ -274,17 +285,32 @@ class MySQLCRMRepository:
         new_stage: LeadStage,
         closed_at_utc: datetime | None,
         closed_reason: str | None,
+        expected_stage: LeadStage | None = None,
     ) -> LeadRecordView:
-        self._session.execute(
-            UPDATE_LEAD_STAGE_SQL,
-            {
-                "tenant_id": tenant_id,
-                "lead_id": lead_id,
-                "new_stage": new_stage.value,
-                "closed_at": _utc_naive(closed_at_utc),
-                "closed_reason": closed_reason,
-            },
-        )
+        params: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "lead_id": lead_id,
+            "new_stage": new_stage.value,
+            "closed_at": _utc_naive(closed_at_utc),
+            "closed_reason": closed_reason,
+        }
+        if expected_stage is not None:
+            params["expected_stage"] = expected_stage.value
+            res = self._session.execute(
+                text(
+                    "UPDATE sales_leads "
+                    "SET stage = :new_stage, closed_at = :closed_at, closed_reason = :closed_reason "
+                    "WHERE tenant_id = :tenant_id AND lead_id = :lead_id AND stage = :expected_stage"
+                ),
+                params,
+            )
+            if (res.rowcount or 0) != 1:
+                raise ConflictError(
+                    "Lead stage changed concurrently; please refresh and retry.",
+                    error_code="lead_stage_conflict",
+                )
+        else:
+            self._session.execute(UPDATE_LEAD_STAGE_SQL, params)
         updated = self.get_lead(tenant_id=tenant_id, lead_id=lead_id)
         if updated is None:
             raise RuntimeError("Updated lead could not be reloaded.")

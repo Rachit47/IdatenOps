@@ -113,7 +113,17 @@ class DealershipService:
         return self._repo.list_locations(tenant_id=ctx.tenant_id)
 
     def create_team(self, ctx: TenantContext, payload: TeamCreateRequest) -> int:
-        team_id = self._repo.create_team(tenant_id=ctx.tenant_id, payload=payload)
+        if payload.location_id is not None:
+            ctx.assert_location_access(payload.location_id)
+            checker = getattr(self._repo, "location_exists", None)
+            if checker is not None and not checker(
+                tenant_id=ctx.tenant_id, location_id=payload.location_id
+            ):
+                raise NotFoundError("Retail location not found in this dealership.")
+        try:
+            team_id = self._repo.create_team(tenant_id=ctx.tenant_id, payload=payload)
+        except ValueError as exc:
+            raise NotFoundError("Retail location not found in this dealership.") from exc
         if self._audit:
             self._audit.record(
                 ctx=ctx,

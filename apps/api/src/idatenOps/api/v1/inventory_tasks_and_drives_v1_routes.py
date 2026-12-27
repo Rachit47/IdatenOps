@@ -18,6 +18,7 @@ from idatenops.follow_ups.follow_up_task_models import (
 from idatenops.follow_ups.follow_up_task_repository import MySQLFollowUpTaskRepository
 from idatenops.follow_ups.follow_up_task_service import FollowUpTaskService
 from idatenops.infrastructure.database import get_db_session
+from idatenops.infrastructure.errors import ValidationAppError
 from idatenops.inventory.inventory_models import (
     InventorySearchParams,
     VehicleListingCreate,
@@ -138,11 +139,16 @@ def list_inventory_listings(
     body_type: Annotated[str | None, Query(max_length=32)] = None,
     listing_status: ListingStatus | None = None,
     inspection_status: InspectionStatus | None = None,
-    min_price: Decimal | None = None,
-    max_price: Decimal | None = None,
+    min_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> PaginatedInventoryResponse:
+    for label, val in (("min_price", min_price), ("max_price", max_price)):
+        if val is not None and not val.is_finite():
+            raise ValidationAppError(f"{label} must be a finite number.")
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise ValidationAppError("min_price cannot exceed max_price.")
     params = InventorySearchParams(
         location_id=location_id,
         make=make,
@@ -164,9 +170,11 @@ def get_alternative_vehicles(
     service: Annotated[InventoryService, Depends(get_inventory_service)],
     exclude_listing_id: Annotated[int | None, Query(gt=0)] = None,
     body_type: Annotated[str | None, Query(max_length=32)] = None,
-    max_price: Decimal | None = None,
+    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
     limit: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> list[VehicleListingView]:
+    if max_price is not None and not max_price.is_finite():
+        raise ValidationAppError("max_price must be a finite number.")
     return service.find_alternatives(
         ctx, exclude_listing_id=exclude_listing_id, body_type=body_type, max_price=max_price, limit=limit
     )

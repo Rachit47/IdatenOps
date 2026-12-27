@@ -6,9 +6,10 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+from idatenops.infrastructure.errors import ConflictError
 from idatenops.inventory.inventory_models import (
     InventorySearchParams,
     VehicleListingCreate,
@@ -131,9 +132,20 @@ class MySQLInventoryRepository:
         res = self._session.execute(INSERT_MODEL_SQL, data.model_dump())
         return int(res.lastrowid)
 
+    def location_exists(self, *, tenant_id: int, location_id: int) -> bool:
+        row = self._session.execute(
+            text(
+                "SELECT 1 FROM retail_locations WHERE location_id = :loc AND tenant_id = :tid"
+            ),
+            {"loc": location_id, "tid": tenant_id},
+        ).first()
+        return row is not None
+
     def create_listing(
         self, *, tenant_id: int, data: VehicleListingCreate
     ) -> VehicleListingView:
+        if not self.location_exists(tenant_id=tenant_id, location_id=data.location_id):
+            raise ValueError("Location does not belong to this dealership.")
         params = data.model_dump()
         params["inspection_status"] = data.inspection_status.value
         res = self._session.execute(
@@ -216,21 +228,37 @@ class MySQLInventoryRepository:
         listing_id: int,
         new_status: ListingStatus,
         sold_at_utc: datetime | None = None,
+        expected_status: ListingStatus | None = None,
     ) -> VehicleListingView:
         sold_naive = (
             sold_at_utc.astimezone(timezone.utc).replace(tzinfo=None)
             if sold_at_utc and sold_at_utc.tzinfo
             else sold_at_utc
         )
-        self._session.execute(
-            UPDATE_LISTING_STATUS_SQL,
-            {
-                "tenant_id": tenant_id,
-                "listing_id": listing_id,
-                "new_status": new_status.value,
-                "sold_at": sold_naive,
-            },
-        )
+        params: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "listing_id": listing_id,
+            "new_status": new_status.value,
+            "sold_at": sold_naive,
+        }
+        if expected_status is not None:
+            params["expected_status"] = expected_status.value
+            res = self._session.execute(
+                text(
+                    "UPDATE vehicle_listings "
+                    "SET listing_status = :new_status, sold_at = :sold_at "
+                    "WHERE tenant_id = :tenant_id AND listing_id = :listing_id "
+                    "AND listing_status = :expected_status"
+                ),
+                params,
+            )
+            if (res.rowcount or 0) != 1:
+                raise ConflictError(
+                    "Listing status changed concurrently; please refresh and retry.",
+                    error_code="listing_state_conflict",
+                )
+        else:
+            self._session.execute(UPDATE_LISTING_STATUS_SQL, params)
         updated = self.get_listing(tenant_id=tenant_id, listing_id=listing_id)
         if updated is None:
             raise RuntimeError("Updated listing could not be reloaded.")
@@ -268,6 +296,49 @@ class MySQLInventoryRepository:
             )
             for r in rows
         ]
+
+    def list_media_for_listings(
+        self,
+        *,
+        tenant_id: int,
+        listing_ids: list[int],
+        public_only: bool = False,
+    ) -> dict[int, list[VehicleMediaRecord]]:
+        if not listing_ids:
+            return {}
+        stmt = text(
+            """
+            SELECT * FROM vehicle_media
+            WHERE tenant_id = :tenant_id
+              AND listing_id IN :listing_ids
+              AND (:public_only = 0 OR is_public = TRUE)
+            ORDER BY listing_id ASC, sort_order ASC, media_id ASC
+            """
+        ).bindparams(bindparam("listing_ids", expanding=True))
+        rows = self._session.execute(
+            stmt,
+            {
+                "tenant_id": tenant_id,
+                "listing_ids": tuple(listing_ids),
+                "public_only": 1 if public_only else 0,
+            },
+        ).mappings().all()
+        grouped: dict[int, list[VehicleMediaRecord]] = {}
+        for r in rows:
+            lid = int(r["listing_id"])
+            grouped.setdefault(lid, []).append(
+                VehicleMediaRecord(
+                    media_id=int(r["media_id"]),
+                    listing_id=lid,
+                    media_type=str(r["media_type"]),
+                    storage_key=str(r["storage_key"]),
+                    mime_type=str(r["mime_type"]),
+                    size_bytes=int(r["size_bytes"]),
+                    is_public=bool(r["is_public"]),
+                    caption=r.get("caption"),
+                )
+            )
+        return grouped
 
     def has_active_checkout(self, *, tenant_id: int, listing_id: int) -> bool:
         return (

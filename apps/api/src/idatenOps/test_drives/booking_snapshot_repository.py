@@ -24,6 +24,7 @@ from idatenops.test_drives.test_drive_booking_eligibility import (
 BOOKING_FACTS_QUERY = text("""
     SELECT
         l.lead_id,
+        l.tenant_id,
         l.location_id AS lead_location_id,
         l.stage AS lead_stage,
         p.contact_permission,
@@ -43,17 +44,23 @@ BOOKING_FACTS_QUERY = text("""
         s.slot_status,
         s.turnaround_buffer_minutes
     FROM sales_leads AS l
-    JOIN prospects AS p ON p.prospect_id = l.prospect_id
-    LEFT JOIN vehicle_listings AS v ON v.listing_id = :listing_id
-    LEFT JOIN team_members AS tm ON tm.team_member_id = :salesperson_id
-    LEFT JOIN test_drive_slots AS s ON s.test_drive_slot_id = :slot_id
+    JOIN prospects AS p
+      ON p.prospect_id = l.prospect_id AND p.tenant_id = l.tenant_id
+    LEFT JOIN vehicle_listings AS v
+      ON v.listing_id = :listing_id AND v.tenant_id = l.tenant_id
+    LEFT JOIN team_members AS tm
+      ON tm.team_member_id = :salesperson_id AND tm.tenant_id = l.tenant_id
+    LEFT JOIN test_drive_slots AS s
+      ON s.test_drive_slot_id = :slot_id AND s.tenant_id = l.tenant_id
     WHERE l.lead_id = :lead_id
+      AND (:tenant_id IS NULL OR l.tenant_id = :tenant_id)
 """)
 
 REQUEST_ACTIVITY_QUERY = text("""
     SELECT lead_activity_id, lead_id, activity_type, direction, occurred_at
     FROM lead_activities
     WHERE lead_id = :lead_id
+      AND (:tenant_id IS NULL OR tenant_id = :tenant_id)
       AND activity_type IN ('test_drive_requested', 'test_drive_request_withdrawn')
     ORDER BY occurred_at ASC, lead_activity_id ASC
 """)
@@ -62,6 +69,7 @@ UNRESOLVED_CHECKOUT_QUERY = text("""
     SELECT EXISTS (
         SELECT 1 FROM test_drive_bookings
         WHERE listing_id = :listing_id
+          AND (:tenant_id IS NULL OR tenant_id = :tenant_id)
           AND booking_status = 'checked_out'
           AND actual_return_at_utc IS NULL
     )
@@ -73,9 +81,12 @@ VEHICLE_CONFLICT_QUERY = text("""
         FROM test_drive_bookings AS b
         JOIN test_drive_slots AS booked_slot
           ON booked_slot.test_drive_slot_id = b.test_drive_slot_id
+         AND booked_slot.tenant_id = b.tenant_id
         JOIN test_drive_slots AS candidate_slot
           ON candidate_slot.test_drive_slot_id = :slot_id
+         AND candidate_slot.tenant_id = b.tenant_id
         WHERE b.listing_id = :listing_id
+          AND (:tenant_id IS NULL OR b.tenant_id = :tenant_id)
           AND b.booking_status IN ('scheduled', 'checked_out')
           AND (
               b.booking_status = 'checked_out'
@@ -99,19 +110,25 @@ SALESPERSON_CONFLICT_QUERY = text("""
         FROM test_drive_bookings AS b
         JOIN test_drive_slots AS booked_slot
           ON booked_slot.test_drive_slot_id = b.test_drive_slot_id
+         AND booked_slot.tenant_id = b.tenant_id
         JOIN test_drive_slots AS candidate_slot
           ON candidate_slot.test_drive_slot_id = :slot_id
+         AND candidate_slot.tenant_id = b.tenant_id
         WHERE b.assigned_team_member_id = :salesperson_id
+          AND (:tenant_id IS NULL OR b.tenant_id = :tenant_id)
           AND b.booking_status IN ('scheduled', 'checked_out')
           AND (
-              booked_slot.starts_at_utc < DATE_ADD(
-                  candidate_slot.ends_at_utc,
-                  INTERVAL candidate_slot.turnaround_buffer_minutes MINUTE
+              b.booking_status = 'checked_out'
+              OR (
+                  booked_slot.starts_at_utc < DATE_ADD(
+                      candidate_slot.ends_at_utc,
+                      INTERVAL candidate_slot.turnaround_buffer_minutes MINUTE
+                  )
+                  AND DATE_ADD(
+                      booked_slot.ends_at_utc,
+                      INTERVAL booked_slot.turnaround_buffer_minutes MINUTE
+                  ) > candidate_slot.starts_at_utc
               )
-              AND DATE_ADD(
-                  booked_slot.ends_at_utc,
-                  INTERVAL booked_slot.turnaround_buffer_minutes MINUTE
-              ) > candidate_slot.starts_at_utc
           )
     )
 """)
@@ -131,13 +148,19 @@ def load_booking_eligibility_snapshot(
     listing_id: int,
     salesperson_id: int,
     slot_id: int,
+    tenant_id: int | None = None,
 ) -> BookingEligibilitySnapshot:
     """Read one candidate's lead, buyer, vehicle, staff, slot and conflict facts."""
+    if tenant_id is not None and (
+        isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+    ):
+        raise ValueError("tenant_id must be a positive integer")
     params = {
         "lead_id": lead_id,
         "listing_id": listing_id,
         "salesperson_id": salesperson_id,
         "slot_id": slot_id,
+        "tenant_id": tenant_id,
     }
     row = session.execute(BOOKING_FACTS_QUERY, params).mappings().one_or_none()
     if row is None:
@@ -149,9 +172,14 @@ def load_booking_eligibility_snapshot(
     if row["test_drive_slot_id"] is None:
         raise LookupError(f"Test-drive slot {slot_id} was not found.")
 
+    resolved_tenant_id = (
+        int(row["tenant_id"]) if row.get("tenant_id") is not None else tenant_id
+    )
+    scoped_params = {**params, "tenant_id": resolved_tenant_id}
+
     activity_rows = session.execute(
         REQUEST_ACTIVITY_QUERY,
-        {"lead_id": lead_id},
+        {"lead_id": lead_id, "tenant_id": resolved_tenant_id},
     ).mappings().all()
     activities = tuple(
         LeadActivityEvidence(
@@ -165,13 +193,14 @@ def load_booking_eligibility_snapshot(
     )
 
     vehicle_has_unresolved_checkout = bool(session.execute(
-        UNRESOLVED_CHECKOUT_QUERY, {"listing_id": listing_id}
+        UNRESOLVED_CHECKOUT_QUERY,
+        {"listing_id": listing_id, "tenant_id": resolved_tenant_id},
     ).scalar_one())
     vehicle_has_active_conflict = bool(session.execute(
-        VEHICLE_CONFLICT_QUERY, params
+        VEHICLE_CONFLICT_QUERY, scoped_params
     ).scalar_one())
     salesperson_has_active_conflict = bool(session.execute(
-        SALESPERSON_CONFLICT_QUERY, params
+        SALESPERSON_CONFLICT_QUERY, scoped_params
     ).scalar_one())
 
     return BookingEligibilitySnapshot(

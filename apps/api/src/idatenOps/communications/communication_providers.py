@@ -8,7 +8,9 @@ When credentials are not configured, providers fail closed with
 from __future__ import annotations
 
 import os
+import re
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Protocol
@@ -16,6 +18,15 @@ from typing import Protocol
 import httpx
 
 from idatenops.communications.communication_models import CommChannel
+
+
+_WA_API_VERSION_RE = re.compile(r"^v\d+\.\d+$")
+_WA_PHONE_ID_RE = re.compile(r"^\d{5,32}$")
+_SINGLE_EMAIL_RE = re.compile(r"^[^@\s,;<>\r\n]+@[^@\s,;<>\r\n]+\.[^@\s,;<>\r\n]+$")
+
+
+def _strip_header_crlf(value: str) -> str:
+    return value.replace("\r", " ").replace("\n", " ").strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +113,16 @@ class WhatsAppBusinessCloudProvider:
                 transient_error=False,
                 error_code="provider_not_configured",
             )
+        if (
+            not _WA_API_VERSION_RE.fullmatch(self._api_version)
+            or not _WA_PHONE_ID_RE.fullmatch(self._phone_number_id)
+        ):
+            return ProviderSendResult(
+                success=False,
+                provider_name=self.provider_name,
+                transient_error=False,
+                error_code="whatsapp_invalid_config",
+            )
         url = f"https://graph.facebook.com/{self._api_version}/{self._phone_number_id}/messages"
         payload = {
             "messaging_product": "whatsapp",
@@ -132,7 +153,15 @@ class WhatsAppBusinessCloudProvider:
             )
 
         if 200 <= resp.status_code < 300:
-            data = resp.json() if resp.content else {}
+            try:
+                data = resp.json() if resp.content else {}
+            except ValueError:
+                return ProviderSendResult(
+                    success=False,
+                    provider_name=self.provider_name,
+                    transient_error=False,
+                    error_code="whatsapp_invalid_response",
+                )
             msgs = data.get("messages") if isinstance(data, dict) else None
             msg_id = str(msgs[0].get("id")) if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict) and msgs[0].get("id") else None
             return ProviderSendResult(
@@ -189,15 +218,24 @@ class SmtpEmailProvider:
                 transient_error=False,
                 error_code="provider_not_configured",
             )
+        clean_recipient = recipient.strip()
+        if not _SINGLE_EMAIL_RE.fullmatch(clean_recipient) or not _SINGLE_EMAIL_RE.fullmatch(self._sender):
+            return ProviderSendResult(
+                success=False,
+                provider_name=self.provider_name,
+                transient_error=False,
+                error_code="smtp_invalid_address",
+            )
         msg = EmailMessage()
         msg["From"] = self._sender
-        msg["To"] = recipient.strip()
-        msg["Subject"] = (subject or "IdatenOps Notification")[:200]
-        msg["X-Idempotency-Key"] = idempotency_key[:128]
+        msg["To"] = clean_recipient
+        msg["Subject"] = _strip_header_crlf(subject or "IdatenOps Notification")[:200]
+        msg["X-Idempotency-Key"] = _strip_header_crlf(idempotency_key)[:128]
         msg.set_content(body)
         try:
+            tls_context = ssl.create_default_context()
             with self._smtp_factory(self._host, self._port, timeout=self._timeout) as smtp:
-                smtp.starttls()
+                smtp.starttls(context=tls_context)
                 if self._username and self._password:
                     smtp.login(self._username, self._password)
                 smtp.send_message(msg)
@@ -206,6 +244,13 @@ class SmtpEmailProvider:
                 provider_name=self.provider_name,
                 provider_message_id=idempotency_key[:64],
             )
+        except ssl.SSLError:
+            return ProviderSendResult(
+                success=False,
+                provider_name=self.provider_name,
+                transient_error=False,
+                error_code="smtp_tls_error",
+            )
         except (TimeoutError, smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected):
             return ProviderSendResult(
                 success=False,
@@ -213,7 +258,7 @@ class SmtpEmailProvider:
                 transient_error=True,
                 error_code="smtp_transient_error",
             )
-        except smtplib.SMTPException:
+        except (smtplib.SMTPException, ValueError, OSError):
             return ProviderSendResult(
                 success=False,
                 provider_name=self.provider_name,

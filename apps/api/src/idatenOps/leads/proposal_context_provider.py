@@ -40,9 +40,14 @@ class MySQLProposalContextProvider:
         lead_id: int,
         supporting_activity_ids: Sequence[int],
         intent: LeadIntent | None = None,
+        tenant_id: int | None = None,
     ) -> TrustedProposalFacts:
         if isinstance(lead_id, bool) or not isinstance(lead_id, int) or lead_id <= 0:
             raise ValueError("lead_id must be a positive integer")
+        if tenant_id is not None and (
+            isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+        ):
+            raise ValueError("tenant_id must be a positive integer")
         if intent is not None and not isinstance(intent, LeadIntent):
             raise ValueError("intent must be a LeadIntent or None")
         activity_ids = tuple(supporting_activity_ids)
@@ -62,15 +67,34 @@ class MySQLProposalContextProvider:
 
         try:
             with self._session_scope_factory() as session:
-                lead_row = repository.load_lead_proposal_facts(session, lead_id=lead_id)
+                lead_row = repository.load_lead_proposal_facts(
+                    session, lead_id=lead_id, tenant_id=tenant_id
+                )
                 if lead_row is None:
                     raise ProposalContextUnavailable("Lead does not exist")
                 lead = dict(lead_row)
+                resolved_tenant_id = (
+                    int(lead["tenant_id"])
+                    if lead.get("tenant_id") is not None
+                    else tenant_id
+                )
+                if tenant_id is not None and resolved_tenant_id != tenant_id:
+                    raise ProposalContextUnavailable("Lead does not exist")
+                lead["tenant_id"] = resolved_tenant_id
 
-                activity_rows = repository.load_recorded_activity_ids(session, lead_id=lead_id)
+                # Fail fast for closed leads before running remaining queries.
+                if lead["stage"] in {"won", "lost", "invalid"}:
+                    raise ProposalContextUnavailable("Lead is not open for recovery")
+
+                activity_rows = repository.load_recorded_activity_ids(
+                    session, lead_id=lead_id, tenant_id=resolved_tenant_id
+                )
                 recorded_ids = tuple(int(row["lead_activity_id"]) for row in activity_rows)
                 selected_rows = repository.load_supporting_activities(
-                    session, lead_id=lead_id, activity_ids=activity_ids
+                    session,
+                    lead_id=lead_id,
+                    activity_ids=activity_ids,
+                    tenant_id=resolved_tenant_id,
                 )
                 if len(selected_rows) != len(activity_ids):
                     raise ProposalContextUnavailable("Supporting activity is not recorded for this lead")
@@ -134,18 +158,27 @@ class MySQLProposalContextProvider:
                             )
 
                 open_task_ids = repository.load_open_follow_up_task_ids(
-                    session, lead_id=lead_id
+                    session, lead_id=lead_id, tenant_id=resolved_tenant_id
                 )
                 assignee_ids = repository.load_eligible_assignee_ids(
-                    session, location_id=int(lead["location_id"])
+                    session,
+                    location_id=int(lead["location_id"]),
+                    tenant_id=resolved_tenant_id,
                 )
-                listing_ids = repository.load_eligible_listing_ids(session, lead=lead)
-                salesperson_ids = repository.load_eligible_salesperson_ids(
-                    session, location_id=int(lead["location_id"])
-                )
-                combinations = repository.load_eligible_booking_combinations(
-                    session, lead=lead, now_utc_naive=now_utc_naive
-                )
+                if intent is LeadIntent.TEST_DRIVE:
+                    listing_ids = repository.load_eligible_listing_ids(session, lead=lead)
+                    salesperson_ids = repository.load_eligible_salesperson_ids(
+                        session,
+                        location_id=int(lead["location_id"]),
+                        tenant_id=resolved_tenant_id,
+                    )
+                    combinations = repository.load_eligible_booking_combinations(
+                        session, lead=lead, now_utc_naive=now_utc_naive
+                    )
+                else:
+                    listing_ids = ()
+                    salesperson_ids = ()
+                    combinations = ()
         except ProposalContextUnavailable:
             raise
         except Exception as exc:

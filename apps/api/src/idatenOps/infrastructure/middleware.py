@@ -133,12 +133,22 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.enabled = enabled
 
     async def dispatch(self, request: Request, call_next):
-        if not self.enabled or request.url.path in {"/health", "/health/ready"}:
+        if (
+            not self.enabled
+            or request.method == "OPTIONS"
+            or request.url.path in {"/health", "/health/ready"}
+        ):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
         path = request.url.path
-        is_sensitive = path.startswith(("/api/v1/auth/", "/api/v1/assistant/voice"))
+        is_sensitive = path.startswith(
+            (
+                "/api/v1/auth/",
+                "/api/v1/assistant/voice",
+                "/api/v1/dealerships/register",
+            )
+        )
         active_limiter = self.sensitive_limiter if is_sensitive else self.limiter
         bucket_key = f"{client_ip}:{'sensitive' if is_sensitive else 'general'}"
         allowed, retry_after = active_limiter.allow(bucket_key)
@@ -173,6 +183,12 @@ def configure_cors(app: FastAPI, *, allowed_origins: tuple[str, ...]) -> None:
             "Authorization",
             "Content-Type",
             "Idempotency-Key",
+            "X-Request-ID",
+            "X-Correlation-ID",
+            "X-Tenant-ID",
+        ],
+        expose_headers=[
+            "Retry-After",
             "X-Request-ID",
             "X-Correlation-ID",
         ],

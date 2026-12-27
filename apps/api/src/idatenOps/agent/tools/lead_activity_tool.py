@@ -19,6 +19,11 @@ class LeadActivityHistoryInput(BaseModel):
         le=100,
         description="Maximum number of recent activities to retrieve",
     )
+    tenant_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Optional tenant scope enforcing dealership isolation",
+    )
 
 
 def get_lead_activity_history_tool(
@@ -35,4 +40,5 @@ def get_lead_activity_history_tool(
         session,
         lead_id=request.lead_id,
         limit=request.limit,
+        tenant_id=request.tenant_id,
     )

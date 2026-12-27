@@ -156,8 +156,14 @@ def test_v1_routes_enforce_auth_human_only_and_verified_actor_label():
         dash = client.get("/api/v1/owner/dashboard", headers={"Authorization": f"Bearer {owner_tok}"})
         assert dash.status_code == 200 and len(dash.json()["automation_controls"]) == 13
 
-        # Observability metrics
-        obs = client.get("/api/v1/observability/metrics", headers={"Authorization": f"Bearer {owner_tok}"})
+        # Observability metrics: global process metrics restricted to PLATFORM_ADMIN
+        obs_owner = client.get("/api/v1/observability/metrics", headers={"Authorization": f"Bearer {owner_tok}"})
+        assert obs_owner.status_code == 403
+        platform_tok = _tok(
+            user_id=1, tenant_id=10, identity_type=IdentityType.PLATFORM_ADMIN,
+            permissions=frozenset({"platform.manage", "observability.read"}),
+        )
+        obs = client.get("/api/v1/observability/metrics", headers={"Authorization": f"Bearer {platform_tok}"})
         assert obs.status_code == 200 and "latencies_ms" in obs.json()
 
 

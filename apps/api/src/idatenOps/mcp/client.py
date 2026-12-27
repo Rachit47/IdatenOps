@@ -176,7 +176,7 @@ async def get_lead_activity_history_via_mcp(
 
                 result = await client.call_tool(
                     LEAD_ACTIVITY_TOOL_NAME,
-                    request.model_dump(mode="json"),
+                    request.model_dump(mode="json", exclude_none=True),
                 )
 
                 if result.is_error:

@@ -101,7 +101,15 @@ class InventoryService:
 
     def create_listing(self, ctx: TenantContext, data: VehicleListingCreate) -> VehicleListingView:
         ctx.assert_location_access(data.location_id)
-        created = self._repo.create_listing(tenant_id=ctx.tenant_id, data=data)
+        checker = getattr(self._repo, "location_exists", None)
+        if checker is not None and not checker(
+            tenant_id=ctx.tenant_id, location_id=data.location_id
+        ):
+            raise NotFoundError("Retail location not found in this dealership.")
+        try:
+            created = self._repo.create_listing(tenant_id=ctx.tenant_id, data=data)
+        except ValueError as exc:
+            raise NotFoundError("Retail location not found in this dealership.") from exc
         if self._audit:
             self._audit.record(
                 ctx=ctx,
@@ -135,9 +143,22 @@ class InventoryService:
             update={"listing_status": ListingStatus.AVAILABLE, "is_published_only": True}
         )
         items, total = self._repo.search_listings(tenant_id=tenant_id, params=public_params)
+        batch_loader = getattr(self._repo, "list_media_for_listings", None)
+        if batch_loader is not None and items:
+            media_by_listing = batch_loader(
+                tenant_id=tenant_id,
+                listing_ids=[item.listing_id for item in items],
+                public_only=True,
+            )
+        else:
+            media_by_listing = None
         public_items: list[PublicVehicleListing] = []
         for item in items:
-            media = self._repo.list_media(tenant_id=tenant_id, listing_id=item.listing_id, public_only=True)
+            media = (
+                media_by_listing.get(item.listing_id, [])
+                if media_by_listing is not None
+                else self._repo.list_media(tenant_id=tenant_id, listing_id=item.listing_id, public_only=True)
+            )
             photos = tuple(m.storage_key for m in media if m.media_type == "photo")
             public_items.append(to_public_listing(item, photo_keys=photos))
         return public_items, total
@@ -156,11 +177,15 @@ class InventoryService:
             raise ValidationAppError(
                 f"Cannot change vehicle status from '{item.listing_status.value}' to '{new_status.value}'."
             )
-        if new_status is ListingStatus.AVAILABLE and self._repo.has_active_checkout(
+        if new_status in {
+            ListingStatus.AVAILABLE,
+            ListingStatus.SOLD,
+            ListingStatus.WITHDRAWN,
+        } and self._repo.has_active_checkout(
             tenant_id=ctx.tenant_id, listing_id=listing_id
         ):
             raise ConflictError(
-                "Vehicle has an active checkout and cannot be marked available until return is recorded.",
+                "Vehicle has an active checkout and cannot change status until return is recorded.",
                 error_code="vehicle_checked_out",
             )
         sold_at = datetime.now(timezone.utc) if new_status is ListingStatus.SOLD else None
@@ -169,6 +194,7 @@ class InventoryService:
             listing_id=listing_id,
             new_status=new_status,
             sold_at_utc=sold_at,
+            expected_status=item.listing_status,
         )
         if self._audit:
             self._audit.record(

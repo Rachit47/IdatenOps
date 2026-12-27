@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from idatenops.infrastructure.errors import ConflictError
 from idatenops.knowledge.policy_lifecycle_service import (
     IngestionJobStatus,
     IngestionJobView,
@@ -110,12 +111,37 @@ class MySQLPolicyLifecycleRepository:
         return [_row_to_policy(r) for r in rows]
 
     def update_policy_status(
-        self, *, tenant_id: int, policy_document_id: int, new_status: PolicyStatus
+        self,
+        *,
+        tenant_id: int,
+        policy_document_id: int,
+        new_status: PolicyStatus,
+        expected_status: PolicyStatus | None = None,
     ) -> PolicyVersionView:
-        self._session.execute(
-            UPDATE_POLICY_STATUS_SQL,
-            {"tenant_id": tenant_id, "pid": policy_document_id, "status": new_status.value},
-        )
+        if expected_status is not None:
+            res = self._session.execute(
+                text(
+                    "UPDATE policy_documents SET status = :status "
+                    "WHERE tenant_id = :tenant_id AND policy_document_id = :pid "
+                    "AND status = :expected_status"
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "pid": policy_document_id,
+                    "status": new_status.value,
+                    "expected_status": expected_status.value,
+                },
+            )
+            if (res.rowcount or 0) != 1:
+                raise ConflictError(
+                    "Policy status changed concurrently; please refresh and retry.",
+                    error_code="policy_state_conflict",
+                )
+        else:
+            self._session.execute(
+                UPDATE_POLICY_STATUS_SQL,
+                {"tenant_id": tenant_id, "pid": policy_document_id, "status": new_status.value},
+            )
         updated = self.get_policy(tenant_id=tenant_id, policy_document_id=policy_document_id)
         if updated is None:
             raise RuntimeError("Updated policy could not be reloaded.")

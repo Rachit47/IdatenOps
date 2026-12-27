@@ -91,15 +91,17 @@ def validate_safe_memory_payload(key: str, value: dict[str, Any]) -> None:
     if any(frag in norm_key for frag in _FORBIDDEN_KEY_FRAGMENTS):
         raise ValidationAppError(f"Memory key '{key}' is prohibited for safety reasons.")
 
-    def _scan(obj: Any) -> None:
+    def _scan(obj: Any, depth: int = 0) -> None:
+        if depth > 6:
+            raise ValidationAppError("Memory payload nesting exceeds maximum allowed depth (6).")
         if isinstance(obj, dict):
             for k, v in obj.items():
                 if any(frag in str(k).lower() for frag in _FORBIDDEN_KEY_FRAGMENTS):
                     raise ValidationAppError(f"Sensitive field '{k}' cannot be stored in AI memory.")
-                _scan(v)
+                _scan(v, depth + 1)
         elif isinstance(obj, (list, tuple)):
             for item in obj:
-                _scan(item)
+                _scan(item, depth + 1)
         elif isinstance(obj, str):
             if _EMAIL_RE.search(obj) or _PHONE_RE.search(obj):
                 raise ValidationAppError("Personal email or phone numbers cannot be stored in AI memory.")

@@ -209,6 +209,7 @@ class PolicyLifecycleService:
             tenant_id=ctx.tenant_id,
             policy_document_id=policy_document_id,
             new_status=new_status,
+            expected_status=policy.status,
         )
         today = as_of or datetime.now(timezone.utc).date()
         enriched = updated.model_copy(update={"is_effective_today": is_effective_on(updated, today)})

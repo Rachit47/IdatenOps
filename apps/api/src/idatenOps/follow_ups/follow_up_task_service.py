@@ -151,6 +151,7 @@ class FollowUpTaskService:
             new_status=new_status,
             completion_note=completion_note.strip() if completion_note else None,
             completed_at_utc=completed_at,
+            expected_status=existing.task_status,
         )
         if self._audit:
             self._audit.record(

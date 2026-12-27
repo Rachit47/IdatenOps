@@ -48,6 +48,7 @@ def make_facts(**changes):
         eligible_listing_ids=(21,),
         eligible_salesperson_ids=(31,),
         available_slot_ids=(41,),
+        eligible_booking_combinations=((21, 31, 41),),
         policy_evidence_required=True,
     )
     values.update(changes)

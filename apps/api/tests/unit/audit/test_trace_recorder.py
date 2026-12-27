@@ -22,11 +22,13 @@ class FakeResult:
         scalar_one_or_none=None,
         scalar_one=None,
         rowcount=1,
+        row=None,
     ):
         self.lastrowid = lastrowid
         self._scalar_one_or_none = scalar_one_or_none
         self._scalar_one = scalar_one
         self.rowcount = rowcount
+        self.row = row
 
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
@@ -38,7 +40,7 @@ class FakeResult:
         return self
 
     def first(self):
-        return getattr(self, "row", None)
+        return self.row
 
 
 class FakeSession:
@@ -105,7 +107,7 @@ def test_start_run_inserts_running_row_and_returns_id():
     )
 
     assert run_id == 41
-    assert "SELECT agent_run_id, run_type FROM agent_runs" in session.statements[0]
+    assert "SELECT agent_run_id, run_type, tenant_id FROM agent_runs" in session.statements[0]
     assert "INSERT INTO agent_runs" in session.statements[1]
     assert session.parameters[1]["run_status"] == "running"
     assert session.parameters[1]["model_name"] == "qwen3.5:4b"
@@ -113,7 +115,7 @@ def test_start_run_inserts_running_row_and_returns_id():
 
 def test_record_event_locks_run_and_assigns_next_sequence():
     session = FakeSession([
-        FakeResult(scalar_one_or_none=41),
+        FakeResult(row={"agent_run_id": 41, "run_status": "running"}),
         FakeResult(scalar_one=3),
         FakeResult(),
     ])

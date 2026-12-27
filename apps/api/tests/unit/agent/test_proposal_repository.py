@@ -25,6 +25,8 @@ class FakeSession:
         sql = str(statement)
         if "SELECT run_uuid" in sql and "FROM agent_runs" in sql:
             return FakeResult({"run_uuid": self.run_uuid, "tenant_id": 1})
+        if "SELECT tenant_id FROM sales_leads" in sql:
+            return FakeResult((1,))
         if "SELECT action_proposal_id" in sql:
             if self.inserted_values is None:
                 return FakeResult(None)

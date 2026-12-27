@@ -44,13 +44,41 @@ def install_repository_fakes(monkeypatch, *, stage="qualified", contact_permissi
         {"lead_activity_id": 101, "direction": "inbound", "activity_type": "message", "occurred_at": NOW}
     ]
     selected_rows = selected if selected is not None else [activity_rows[0]]
-    monkeypatch.setattr(provider_module.repository, "load_lead_proposal_facts", lambda session, lead_id: lead)
-    monkeypatch.setattr(provider_module.repository, "load_recorded_activity_ids", lambda session, lead_id: activity_rows)
-    monkeypatch.setattr(provider_module.repository, "load_supporting_activities", lambda session, lead_id, activity_ids: selected_rows)
-    monkeypatch.setattr(provider_module.repository, "load_open_follow_up_task_ids", lambda session, lead_id: (501,))
-    monkeypatch.setattr(provider_module.repository, "load_eligible_assignee_ids", lambda session, location_id: (8, 9))
-    monkeypatch.setattr(provider_module.repository, "load_eligible_listing_ids", lambda session, lead: (21, 22))
-    monkeypatch.setattr(provider_module.repository, "load_eligible_salesperson_ids", lambda session, location_id: (30,))
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_lead_proposal_facts",
+        lambda session, lead_id, tenant_id=None: lead,
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_recorded_activity_ids",
+        lambda session, lead_id, tenant_id=None: activity_rows,
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_supporting_activities",
+        lambda session, lead_id, activity_ids, tenant_id=None: selected_rows,
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_open_follow_up_task_ids",
+        lambda session, lead_id, tenant_id=None: (501,),
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_eligible_assignee_ids",
+        lambda session, location_id, tenant_id=None: (8, 9),
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_eligible_listing_ids",
+        lambda session, lead: (21, 22),
+    )
+    monkeypatch.setattr(
+        provider_module.repository,
+        "load_eligible_salesperson_ids",
+        lambda session, location_id, tenant_id=None: (30,),
+    )
     monkeypatch.setattr(
         provider_module.repository,
         "load_eligible_booking_combinations",
@@ -74,10 +102,11 @@ def test_provider_returns_current_trusted_facts(monkeypatch):
     assert facts.latest_intent is LeadIntent.FOLLOW_UP
     assert facts.contact_permission == "permitted"
     assert facts.eligible_assignee_ids == (8, 9)
-    assert facts.eligible_listing_ids == (21, 22)
-    assert facts.eligible_salesperson_ids == (30,)
-    assert facts.available_slot_ids == (40,)
-    assert facts.eligible_booking_combinations == ((21, 30, 40),)
+    # Non-test-drive intents intentionally skip expensive listing/slot/combo queries.
+    assert facts.eligible_listing_ids == ()
+    assert facts.eligible_salesperson_ids == ()
+    assert facts.available_slot_ids == ()
+    assert facts.eligible_booking_combinations == ()
     assert facts.open_follow_up_task_ids == (501,)
     assert facts.policy_evidence_required is True
     assert facts.as_of_utc == NOW

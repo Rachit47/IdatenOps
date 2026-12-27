@@ -49,7 +49,7 @@ class FakeLifecycleRepo:
     def get_policy(self, *, tenant_id, policy_document_id): return self.policies.get(policy_document_id)
     def list_policies(self, *, tenant_id, document_code=None, status=None):
         return [p for p in self.policies.values() if (not document_code or p.document_code == document_code) and (not status or p.status is status)]
-    def update_policy_status(self, *, tenant_id, policy_document_id, new_status):
+    def update_policy_status(self, *, tenant_id, policy_document_id, new_status, expected_status=None):
         p = self.policies[policy_document_id].model_copy(update={"status": new_status})
         self.policies[policy_document_id] = p
         return p

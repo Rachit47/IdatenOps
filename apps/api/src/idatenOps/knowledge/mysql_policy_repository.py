@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any, ContextManager
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
@@ -108,7 +108,7 @@ class MySQLPolicyEvidenceRepository:
         allowed_audiences: Sequence[str] | frozenset[str] | None = None,
     ) -> Sequence[PolicyEvidenceRecord]:
         """Return source records for known IDs, filtering approval, dates, tenant, and audience."""
-        if not isinstance(as_of, date):
+        if not isinstance(as_of, date) or isinstance(as_of, datetime):
             raise TypeError("as_of must be a date")
         if tenant_id is not None and (isinstance(tenant_id, bool) or tenant_id <= 0):
             raise ValueError("tenant_id must be a positive integer.")

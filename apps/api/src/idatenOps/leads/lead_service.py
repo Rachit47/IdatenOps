@@ -17,10 +17,13 @@ def list_overdue_leads(
     *,
     limit: int = 50,
     now_utc: datetime | None = None,
+    tenant_id: int | None = None,
 ) -> list[OverdueLeadSummary]:
     """List leads whose follow-up time has passed."""
     check_time = now_utc if now_utc is not None else datetime.now(timezone.utc)
-    return find_overdue_leads(session, now_utc=check_time, limit=limit)
+    return find_overdue_leads(
+        session, now_utc=check_time, limit=limit, tenant_id=tenant_id
+    )
 
 
 def get_lead_activity_history(
@@ -28,6 +31,9 @@ def get_lead_activity_history(
     *,
     lead_id: int,
     limit: int = 50,
+    tenant_id: int | None = None,
 ) -> list[LeadActivityEvidence]:
     """Get recent activity evidence for a lead."""
-    return fetch_lead_activity_history(session, lead_id=lead_id, limit=limit)
+    return fetch_lead_activity_history(
+        session, lead_id=lead_id, limit=limit, tenant_id=tenant_id
+    )

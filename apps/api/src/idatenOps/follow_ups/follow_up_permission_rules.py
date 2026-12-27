@@ -68,8 +68,16 @@ def evaluate_follow_up_permission(
                 reason="Internal record review is allowed; no customer contact is made.",
             )
 
+    if contact_permission is ContactPermission.PERMITTED:
+        return FollowUpPermissionDecision(
+            allowed=True,
+            reason_code="contact_permission_permitted",
+            reason="The recorded contact-permission state allows this task type.",
+        )
+
+    # Default deny for any unmatched permission/task combination.
     return FollowUpPermissionDecision(
-        allowed=True,
-        reason_code="contact_permission_permitted",
-        reason="The recorded contact-permission state allows this task type.",
+        allowed=False,
+        reason_code="permission_rule_unmatched",
+        reason="No permission rule allows this task type for the current consent state.",
     )

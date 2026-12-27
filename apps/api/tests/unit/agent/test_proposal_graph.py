@@ -16,6 +16,7 @@ class FakeContext:
             eligible_listing_ids=(20,),
             eligible_salesperson_ids=(30,),
             available_slot_ids=(40,),
+            eligible_booking_combinations=((20, 30, 40),),
         )
 
 class FakeActivityLoader:

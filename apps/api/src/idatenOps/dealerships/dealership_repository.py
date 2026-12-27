@@ -153,7 +153,20 @@ class MySQLDealershipRepository:
             for r in rows
         ]
 
+    def location_exists(self, *, tenant_id: int, location_id: int) -> bool:
+        row = self._session.execute(
+            text(
+                "SELECT 1 FROM retail_locations WHERE location_id = :loc AND tenant_id = :tid"
+            ),
+            {"loc": location_id, "tid": tenant_id},
+        ).first()
+        return row is not None
+
     def create_team(self, *, tenant_id: int, payload: TeamCreateRequest) -> int:
+        if payload.location_id is not None and not self.location_exists(
+            tenant_id=tenant_id, location_id=payload.location_id
+        ):
+            raise ValueError("Location does not belong to this dealership.")
         res = self._session.execute(
             text(
                 """

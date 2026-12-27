@@ -63,7 +63,11 @@ def test_owner_dashboard_alerts_kill_switches_and_explainability():
         "aged_inventory_90_plus",
         "pending_approvals",
     }
-    assert dash.failed_workflows_count == 1
+    # Dealership owners must NOT receive global cross-tenant process metrics.
+    assert dash.failed_workflows_count == 0
+    assert dash.telemetry == {}
+    platform_dash = svc.get_dashboard(_ctx(IdentityType.PLATFORM_ADMIN), overdue_returns_count=1)
+    assert platform_dash.failed_workflows_count == 1
     assert len(dash.automation_controls) == 13
 
     # AI agent blocked from altering workflow controls

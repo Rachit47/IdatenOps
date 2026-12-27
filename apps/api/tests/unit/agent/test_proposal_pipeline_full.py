@@ -26,7 +26,9 @@ def facts(**overrides):
         test_drive_intent_activity_id=101,
         latest_intent=LeadIntent.TEST_DRIVE, contact_permission="permitted",
         eligible_listing_ids=(20,), eligible_salesperson_ids=(30,),
-        available_slot_ids=(40,), verified_policy_chunk_ids=(501,),
+        available_slot_ids=(40,),
+        eligible_booking_combinations=((20, 30, 40),),
+        verified_policy_chunk_ids=(501,),
         policy_evidence_required=False,
     )
     values.update(overrides)

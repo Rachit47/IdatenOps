@@ -17,16 +17,20 @@ class ProposalContextInput(BaseModel):
     lead_id: int = Field(gt=0)
     supporting_activity_ids: list[int] = Field(min_length=1, max_length=20)
     intent: Literal["test_drive", "follow_up", "human_review"]
+    tenant_id: int | None = Field(default=None, gt=0)
 
 
 def get_proposal_context_tool(session: Session, request: ProposalContextInput) -> dict:
     """Read trusted facts without changing business records."""
     provider = MySQLProposalContextProvider(lambda: nullcontext(session))
-    facts = provider.load_for_lead(
-        lead_id=request.lead_id,
-        supporting_activity_ids=request.supporting_activity_ids,
-        intent=LeadIntent(request.intent),
-    )
+    load_kwargs = {
+        "lead_id": request.lead_id,
+        "supporting_activity_ids": request.supporting_activity_ids,
+        "intent": LeadIntent(request.intent),
+    }
+    if request.tenant_id is not None:
+        load_kwargs["tenant_id"] = request.tenant_id
+    facts = provider.load_for_lead(**load_kwargs)
     return {
         "lead_id": facts.lead_id,
         "recorded_activity_ids": list(facts.recorded_activity_ids),

@@ -26,6 +26,7 @@ def test_draft_returns_proposal_only_after_deterministic_gate():
         eligible_listing_ids=(20,),
         eligible_salesperson_ids=(30,),
         available_slot_ids=(40,),
+        eligible_booking_combinations=((20, 30, 40),),
     )
     response = json.dumps({"proposal": {
         "action_type": "book_test_drive",
@@ -61,6 +62,7 @@ def test_business_rule_failure_does_not_trigger_model_repair():
         eligible_listing_ids=(20,),
         eligible_salesperson_ids=(30,),
         available_slot_ids=(40,),
+        eligible_booking_combinations=((20, 30, 40),),
     )
     response = json.dumps({"proposal": {
         "action_type": "book_test_drive",

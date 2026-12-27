@@ -6,6 +6,8 @@ import json
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.exc import IntegrityError
+
 from idatenops.auth.auth_models import (
     AIAgentIdentityConfig,
     AuthenticatedActor,
@@ -210,8 +212,10 @@ class AuthService:
         if user is None or not user.is_active:
             raise AuthenticationError("User account is inactive.", error_code="account_inactive")
 
-        # Rotate: revoke old refresh token before issuing new pair.
-        self._repo.revoke_session_by_jti_hash(jti_hash, revoked_at=now)
+        # Rotate atomically: refuse issuing a new pair if another concurrent
+        # request already revoked this refresh token.
+        if not self._repo.revoke_session_by_jti_hash(jti_hash, revoked_at=now):
+            raise AuthenticationError("Session has been revoked or expired.", error_code="session_revoked")
         return self._issue_pair(user, now=now)
 
     def logout(self, *, refresh_token: str) -> bool:
@@ -247,7 +251,22 @@ class AuthService:
         }:
             raise AuthorizationError("Only platform admin or dealership owner can invite an owner.")
 
-        validated_perms = sorted(validate_permissions_for_identity(identity_type, set(permission_codes)))
+        requested_perms = set(permission_codes)
+        if not inviter.is_platform_admin and "platform.manage" in requested_perms:
+            raise AuthorizationError("Only platform admin can grant platform.manage permission.")
+
+        try:
+            validated_perms = sorted(validate_permissions_for_identity(identity_type, requested_perms))
+        except ValueError as exc:
+            raise ValidationAppError(str(exc)) from exc
+
+        if not inviter.is_platform_admin:
+            excess_perms = requested_perms - inviter.permissions
+            if excess_perms:
+                raise AuthorizationError(
+                    "Cannot grant permissions you do not hold.",
+                    details={"missing_permissions": sorted(excess_perms)},
+                )
         raw_token, token_digest = generate_opaque_token()
         expires_at = self._clock() + timedelta(hours=expires_in_hours)
         invitation_id = self._repo.store_invitation(
@@ -280,23 +299,34 @@ class AuthService:
             raise ConflictError("An account with this email already exists in this dealership.")
 
         identity_type = IdentityType(inv["identity_type"])
-        pw_hash = hash_password(password)
-        user_id = self._repo.create_user(
-            tenant_id=inv_tenant_id,
-            identity_type=identity_type,
-            email=email,
-            display_name=display_name,
-            password_hash=pw_hash,
-        )
+        try:
+            pw_hash = hash_password(password)
+        except ValueError as exc:
+            raise ValidationAppError(str(exc)) from exc
+        if self._repo.mark_invitation_accepted(int(inv["invitation_id"]), at_utc=now) is False:
+            raise AuthenticationError("Invitation is invalid or already used.", error_code="invitation_invalid")
+        try:
+            user_id = self._repo.create_user(
+                tenant_id=inv_tenant_id,
+                identity_type=identity_type,
+                email=email,
+                display_name=display_name,
+                password_hash=pw_hash,
+            )
+        except IntegrityError as exc:
+            raise ConflictError("An account with this email already exists in this dealership.") from exc
         raw_perms = inv.get("permission_codes")
         perms = json.loads(raw_perms) if isinstance(raw_perms, str) else list(raw_perms or [])
         if perms:
+            try:
+                validated_perms = list(validate_permissions_for_identity(identity_type, set(perms)))
+            except ValueError as exc:
+                raise ValidationAppError(str(exc)) from exc
             self._repo.grant_permissions(
                 user_id=user_id,
-                permission_codes=list(validate_permissions_for_identity(identity_type, set(perms))),
+                permission_codes=validated_perms,
                 granted_by_user_id=int(inv["invited_by_user_id"]),
             )
-        self._repo.mark_invitation_accepted(int(inv["invitation_id"]), at_utc=now)
         created = self._repo.get_user_by_id(user_id)
         if created is None:
             raise NotFoundError("Created user could not be loaded.")
@@ -307,7 +337,11 @@ class AuthService:
     ) -> str | None:
         """Return a reset token if account exists; caller must NOT reveal existence to client."""
         user = self._repo.get_user_by_email(email.strip().lower(), tenant_id=tenant_id)
-        if user is None or not user.is_active:
+        if (
+            user is None
+            or not user.is_active
+            or user.identity_type in {IdentityType.AI_AGENT, IdentityType.SYSTEM}
+        ):
             return None
         raw_token, digest = generate_opaque_token()
         expires = self._clock() + timedelta(minutes=30)
@@ -324,8 +358,19 @@ class AuthService:
             exp = exp.replace(tzinfo=timezone.utc)
         if exp <= now:
             raise AuthenticationError("Password reset token has expired.", error_code="reset_token_expired")
-        pw_hash = hash_password(new_password)
         user_id = int(row["user_id"])
+        user = self._repo.get_user_by_id(user_id)
+        if (
+            user is None
+            or not user.is_active
+            or user.identity_type in {IdentityType.AI_AGENT, IdentityType.SYSTEM}
+        ):
+            raise AuthenticationError("Password reset token is invalid.", error_code="reset_token_invalid")
+        try:
+            pw_hash = hash_password(new_password)
+        except ValueError as exc:
+            raise ValidationAppError(str(exc)) from exc
+        if self._repo.mark_password_reset_consumed(int(row["reset_id"]), at_utc=now) is False:
+            raise AuthenticationError("Password reset token is invalid.", error_code="reset_token_invalid")
         self._repo.update_password_hash(user_id, pw_hash)
-        self._repo.mark_password_reset_consumed(int(row["reset_id"]), at_utc=now)
         self._repo.revoke_all_user_sessions(user_id, revoked_at=now)
