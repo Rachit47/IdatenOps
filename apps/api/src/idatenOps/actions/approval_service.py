@@ -177,6 +177,7 @@ class ProposalApprovalService:
                         )
                         self._insert_audit(
                             session, proposal=proposal, actor=actor,
+                            decided_by_user_id=decided_by_user_id,
                             action_name="proposal_rejected", outcome="success",
                             target_type="action_proposal", target_id=proposal_id,
                             after_state={"proposal_status": "rejected"},
@@ -202,6 +203,7 @@ class ProposalApprovalService:
                         )
                         self._insert_audit(
                             session, proposal=proposal, actor=actor,
+                            decided_by_user_id=decided_by_user_id,
                             action_name=audit_action, outcome="rejected",
                             target_type="action_proposal", target_id=proposal_id,
                             after_state={"proposal_status": final_status, "reason_code": stale_reason},
@@ -230,6 +232,7 @@ class ProposalApprovalService:
                     record_type, record_id = record
                     self._insert_audit(
                         session, proposal=proposal, actor=actor,
+                        decided_by_user_id=decided_by_user_id,
                         action_name="proposal_executed", outcome="success",
                         target_type="action_proposal", target_id=proposal_id,
                         after_state={"proposal_status": "approved", "action_type": action_type},
@@ -239,6 +242,7 @@ class ProposalApprovalService:
                     if action_type == "create_follow_up_task":
                         self._insert_audit(
                             session, proposal=proposal, actor=actor,
+                            decided_by_user_id=decided_by_user_id,
                             action_name="follow_up_task_created", outcome="success",
                             target_type=record_type, target_id=record_id,
                             after_state={"source_proposal_id": proposal_id, "status": "created"},
@@ -466,18 +470,25 @@ class ProposalApprovalService:
         session: Session, *, proposal: Any, actor: str,
         action_name: str, outcome: str, target_type: str, target_id: int,
         after_state: dict[str, Any],
+        decided_by_user_id: int | None = None,
     ) -> None:
+        actor_type = "human" if decided_by_user_id is not None else "operator"
         session.execute(
             text("""INSERT INTO audit_logs (
-                agent_run_id, actor_type, actor_label, action_name,
-                target_type, target_id, action_outcome, after_state, correlation_uuid
+                tenant_id, agent_run_id, actor_type, actor_label, actor_id,
+                action_name, target_type, target_id, action_outcome,
+                after_state, correlation_uuid
             ) VALUES (
-                :agent_run_id, 'operator', :actor, :action_name,
-                :target_type, :target_id, :outcome, :after_state, :correlation_uuid
+                :tenant_id, :agent_run_id, :actor_type, :actor, :actor_id,
+                :action_name, :target_type, :target_id, :outcome,
+                :after_state, :correlation_uuid
             )"""),
             {
+                "tenant_id": int(proposal["tenant_id"]) if proposal.get("tenant_id") is not None else None,
                 "agent_run_id": proposal["agent_run_id"],
+                "actor_type": actor_type,
                 "actor": actor,
+                "actor_id": str(decided_by_user_id) if decided_by_user_id is not None else None,
                 "action_name": action_name,
                 "target_type": target_type,
                 "target_id": target_id,

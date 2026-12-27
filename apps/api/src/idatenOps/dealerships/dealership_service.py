@@ -41,11 +41,13 @@ class DealershipService:
         self._audit = audit_service
 
     def register_dealership(self, payload: DealershipRegisterRequest) -> tuple[int, int]:
-        """Register a dealership tenant and its initial Dealership Owner account."""
+        """Register a dealership tenant and its initial Dealership Owner account.
+
+        Email uniqueness is scoped per tenant (uq_user_tenant_email), so the same
+        owner email may register multiple independent dealerships.
+        """
         if self._auth_repo is None:
             raise RuntimeError("AuthRepository is required for dealership registration.")
-        if self._auth_repo.get_user_by_email(payload.owner_email.strip().lower()) is not None:
-            raise ConflictError("An account with this owner email already exists.")
         pw_hash = hash_password(payload.owner_password)
         tenant_id = self._repo.create_tenant(
             tenant_code=payload.tenant_code,

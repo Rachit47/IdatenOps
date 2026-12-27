@@ -1,8 +1,8 @@
-"""HTTP routes for human proposal decisions.
+"""Legacy local-only HTTP routes for proposal decisions (deprecated).
 
-The local MVP has no production authentication. Until authentication is added,
-all decisions are recorded under the fixed actor label ``local_operator``.
-Never accept an actor identity supplied by the browser as proof of identity.
+Use the authenticated /api/v1/proposals/{proposal_id}/approve and /reject
+endpoints in production. Those enforce verified human identity, tenant scope,
+and write decided_by_user_id required by chk_proposal_decision.
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def _decide(proposal_id: int, decision: str, body: DecisionRequest) -> DecisionR
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/{proposal_id}/approve", response_model=DecisionResponse)
+@router.post("/{proposal_id}/approve", response_model=DecisionResponse, deprecated=True)
 def approve_proposal(
     proposal_id: Annotated[int, Path(gt=0)],
     body: DecisionRequest,
@@ -87,7 +87,7 @@ def approve_proposal(
     return _decide(proposal_id, "approve", body)
 
 
-@router.post("/{proposal_id}/reject", response_model=DecisionResponse)
+@router.post("/{proposal_id}/reject", response_model=DecisionResponse, deprecated=True)
 def reject_proposal(
     proposal_id: Annotated[int, Path(gt=0)],
     body: DecisionRequest,

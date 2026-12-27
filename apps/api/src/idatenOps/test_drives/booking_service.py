@@ -384,6 +384,7 @@ class TestDriveBookingService:
 
         self._insert_booking_audit(
             session,
+            tenant_id=resolved_tenant_id,
             booking_id=booking_id,
             lead_id=lead_id,
             listing_id=listing_id,
@@ -409,6 +410,7 @@ class TestDriveBookingService:
     def _insert_booking_audit(
         session: Session,
         *,
+        tenant_id: int | None = None,
         booking_id: int,
         lead_id: int,
         listing_id: int,
@@ -423,15 +425,16 @@ class TestDriveBookingService:
     ) -> None:
         session.execute(
             text("""INSERT INTO audit_logs (
-                    agent_run_id, actor_type, actor_label, action_name,
+                    tenant_id, agent_run_id, actor_type, actor_label, action_name,
                     target_type, target_id, action_outcome, after_state,
                     correlation_uuid
                 ) VALUES (
-                    :agent_run_id, 'operator', :actor_label, 'test_drive_booking_created',
+                    :tenant_id, :agent_run_id, 'operator', :actor_label, 'test_drive_booking_created',
                     'test_drive_booking', :booking_id, 'success', :after_state,
                     :correlation_uuid
                 )"""),
             {
+                "tenant_id": tenant_id,
                 "agent_run_id": agent_run_id,
                 "actor_label": actor_label,
                 "booking_id": booking_id,
