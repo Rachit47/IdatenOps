@@ -1,4 +1,40 @@
 import type { ReactNode } from "react";
+import {
+  BOOKING_STATUS_LABELS,
+  COMM_CHANNEL_LABELS,
+  CONFIRMATION_STATUS_LABELS,
+  CONTACT_PERMISSION_LABELS,
+  DELIVERY_STATUS_LABELS,
+  formatLabel,
+  IDENTITY_TYPE_LABELS,
+  INSPECTION_STATUS_LABELS,
+  LEAD_STAGE_LABELS,
+  LISTING_STATUS_LABELS,
+  POLICY_AUDIENCE_LABELS,
+  POLICY_STATUS_LABELS,
+  PROPOSAL_ACTION_LABELS,
+  PROPOSAL_STATUS_LABELS,
+  TASK_STATUS_LABELS,
+  WORKFLOW_CONTROL_STATE_LABELS,
+} from "@/lib/formatters/labels";
+
+const ALL_ENUM_LABELS: Record<string, string> = {
+  ...LEAD_STAGE_LABELS,
+  ...CONTACT_PERMISSION_LABELS,
+  ...INSPECTION_STATUS_LABELS,
+  ...LISTING_STATUS_LABELS,
+  ...BOOKING_STATUS_LABELS,
+  ...CONFIRMATION_STATUS_LABELS,
+  ...PROPOSAL_STATUS_LABELS,
+  ...PROPOSAL_ACTION_LABELS,
+  ...TASK_STATUS_LABELS,
+  ...COMM_CHANNEL_LABELS,
+  ...DELIVERY_STATUS_LABELS,
+  ...POLICY_STATUS_LABELS,
+  ...POLICY_AUDIENCE_LABELS,
+  ...WORKFLOW_CONTROL_STATE_LABELS,
+  ...IDENTITY_TYPE_LABELS,
+};
 
 const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   is_published: "Published to buyer portal",
@@ -36,6 +72,9 @@ function formatReadableValue(value: unknown): string {
     return Number.isInteger(value) ? value.toLocaleString("en-IN") : String(value);
   }
   if (typeof value === "string") {
+    if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(value) && value in ALL_ENUM_LABELS) {
+      return formatLabel(ALL_ENUM_LABELS, value);
+    }
     return value;
   }
   if (Array.isArray(value)) {

@@ -103,7 +103,7 @@
   min-width: 0;
 }
 
-/* Bottom-right anchored Agent Savitar Floating HUD */
+/* Bottom-right anchored Adaptive 3-Form Agent Savitar HUD */
 .savitar-fab-anchor {
   position: fixed;
   right: 24px;
@@ -115,16 +115,26 @@
   gap: 12px;
 }
 
+/* Form A — Standby Pill (56px live core) */
 .savitar-fab-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   border: 1px solid #164961;
-  background: linear-gradient(135deg, #071926, #0d3247);
+  background: linear-gradient(135deg, rgba(7, 25, 38, 0.96), rgba(13, 50, 71, 0.94));
+  backdrop-filter: blur(12px);
   color: #e6f7fc;
   border-radius: 999px;
-  padding: 6px 16px 6px 6px;
-  box-shadow: 0 14px 32px -10px rgba(6, 23, 34, 0.55);
+  padding: 6px 20px 6px 6px;
+  box-shadow: 0 16px 36px -12px rgba(6, 23, 34, 0.58);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.savitar-fab-trigger:hover {
+  transform: translateY(-2px);
+  border-color: #4ce3fa;
 }
 
 .savitar-fab-trigger[data-state="confirmation"] {
@@ -138,11 +148,11 @@
 .savitar-fab-label {
   display: grid;
   text-align: left;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .savitar-fab-label strong {
-  font: 600 13px var(--font-family-display);
+  font: 600 14px var(--font-family-display);
 }
 
 .savitar-fab-label small {
@@ -150,25 +160,112 @@
   color: #9be7f8;
 }
 
-.savitar-hud-popover {
-  width: 372px;
+/* Form B — Expanded JARVIS Command Stage (400px with 180x180 Obsidian Stage) */
+.savitar-hud-stage-card {
+  width: 400px;
   max-width: calc(100vw - 32px);
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(14px);
-  border: 1px solid var(--color-cyan-200);
-  border-radius: 16px;
-  box-shadow: 0 20px 50px -12px rgba(14, 27, 51, 0.28);
+  border: 1px solid #9ddaf0;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px -16px rgba(6, 23, 34, 0.36);
   overflow: hidden;
   transform-origin: bottom right;
+  animation: savitarMorphIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.savitar-hud-head {
-  background: linear-gradient(135deg, #071a26, #0b3246);
+.savitar-obsidian-stage {
+  background: radial-gradient(circle at 50% 48%, #0d3247 0%, #061722 72%);
   color: #fff;
-  padding: 12px 14px;
+  padding: 14px 16px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.savitar-stage-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.savitar-stage-orb-wrap {
+  display: grid;
+  place-items: center;
+  padding: 4px 0;
+}
+
+.savitar-stage-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.savitar-stage-lang {
+  height: 30px;
+  border: 1px solid rgba(155, 231, 248, 0.35);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6f7fc;
+}
+
+.savitar-stage-lang option {
+  color: #0e1b33;
+  background: #fff;
+}
+
+/* Form C — Active Co-Pilot Acoustic Ribbon (360px x 68px) */
+.savitar-acoustic-ribbon {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  height: 68px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  border: 1px solid #16607d;
+  background: linear-gradient(135deg, rgba(6, 23, 34, 0.96), rgba(11, 47, 67, 0.95));
+  backdrop-filter: blur(14px);
+  color: #e6f7fc;
+  box-shadow: 0 18px 40px -12px rgba(6, 23, 34, 0.56);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  transform-origin: bottom right;
+  animation: savitarMorphIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.savitar-ribbon-mid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.savitar-ribbon-caption {
+  font-size: 11px;
+  color: #bde8f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.savitar-ribbon-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+@keyframes savitarMorphIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .savitar-head-close {
@@ -176,10 +273,24 @@
   background: rgba(255, 255, 255, 0.08);
   color: #e6f7fc;
   border-radius: 8px;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
+}
+
+.savitar-head-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .savitar-hud-stage-card,
+  .savitar-acoustic-ribbon {
+    animation: none !important;
+  }
+  .savitar-fab-trigger {
+    transition: none !important;
+  }
 }
 
 .savitar-hud-body {

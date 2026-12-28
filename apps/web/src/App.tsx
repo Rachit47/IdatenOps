@@ -13,6 +13,11 @@ import { refreshAccessTokenSingleFlight } from "@/lib/api/httpClient";
 import { useAuthSessionStore } from "@/stores/authSessionStore";
 
 // Route-level code splitting keeps staff workspace chunks strictly separated from Customer Portal.
+const LandingPage = lazy(() =>
+  import("@/features/landing/LandingPage").then((m) => ({
+    default: m.LandingPage,
+  })),
+);
 const WorkspaceShell = lazy(() =>
   import("@/components/layout/WorkspaceShell").then((m) => ({
     default: m.WorkspaceShell,
@@ -158,7 +163,7 @@ export function App(): ReactNode {
       <IconSprite />
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
-          <Route path="/" element={<Navigate to={defaultRoute} replace />} />
+          <Route path="/" element={<LandingPage />} />
           <Route path="/auth/sign-in" element={<AuthenticationPage initialTab="sign-in" />} />
           <Route path="/auth/register" element={<AuthenticationPage initialTab="register" />} />
           <Route path="/auth/invite" element={<AuthenticationPage initialTab="invite" />} />

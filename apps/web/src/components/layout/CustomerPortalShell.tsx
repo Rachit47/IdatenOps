@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { BrandMark, Icon } from "@/components/icons/Icon";
+import { BlueprintAmbientField } from "@/components/ui/BlueprintAmbientField";
 import { SavitarFloatingHud } from "@/components/savitar/SavitarFloatingHud";
 import { authenticationApi } from "@/lib/api/endpoints/authenticationApi";
 import { useAuthSessionStore } from "@/stores/authSessionStore";
+import { useWorkspaceUiStore } from "@/stores/workspaceUiStore";
 
 interface CustomerPortalShellProps {
   children: ReactNode;
@@ -16,6 +18,7 @@ export function CustomerPortalShell({ children }: CustomerPortalShellProps): Rea
   const actor = useAuthSessionStore((s) => s.actor);
   const refreshToken = useAuthSessionStore((s) => s.refreshToken);
   const clearSession = useAuthSessionStore((s) => s.clearSession);
+  const reducedMotion = useWorkspaceUiStore((s) => s.reducedMotion);
 
   const handleSignOut = async (): Promise<void> => {
     try {
@@ -28,7 +31,11 @@ export function CustomerPortalShell({ children }: CustomerPortalShellProps): Rea
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+    <div
+      style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      data-reduced-motion={reducedMotion ? "true" : undefined}
+    >
+      <BlueprintAmbientField scene="buyer" reducedMotion={reducedMotion} />
       <header
         style={{
           background: "var(--color-bg-surface)",

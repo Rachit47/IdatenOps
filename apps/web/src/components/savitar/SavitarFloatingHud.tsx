@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icons/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { SavitarAcousticWave } from "@/components/savitar/SavitarAcousticWave";
 import { SavitarReactorCore } from "@/components/savitar/SavitarReactorCore";
 import { SavitarConfirmationCard } from "@/components/savitar/SavitarConfirmationCard";
 import { dispatchSavitarCommand } from "@/components/savitar/SavitarCommandDispatcher";
@@ -21,21 +22,26 @@ import { useSavitarStore } from "@/stores/savitarStore";
 import { useWorkspaceUiStore } from "@/stores/workspaceUiStore";
 import type { SavitarCoreState } from "@/types/savitar";
 
-const STATE_DISPLAY_LABELS: Record<SavitarCoreState, { label: string; tone: "agent" | "warning" | "danger" | "neutral" | "success" }> = {
-  idle: { label: "Ready", tone: "neutral" },
+type HudForm = "standby" | "expanded" | "ribbon";
+
+const STATE_DISPLAY_LABELS: Record<
+  SavitarCoreState,
+  { label: string; tone: "agent" | "warning" | "danger" | "neutral" | "success" }
+> = {
+  idle: { label: "Standby", tone: "neutral" },
   listening: { label: "Listening", tone: "agent" },
-  transcribing: { label: "Verify text", tone: "agent" },
+  transcribing: { label: "Check text", tone: "agent" },
   thinking: { label: "Checking", tone: "agent" },
-  acting: { label: "Updating view", tone: "success" },
+  acting: { label: "Updating screen", tone: "success" },
   speaking: { label: "Speaking", tone: "agent" },
-  confirmation: { label: "Needs review", tone: "warning" },
+  confirmation: { label: "Needs approval", tone: "warning" },
   blocked: { label: "Stopped", tone: "danger" },
 };
 
 const WORKSPACE_CHIPS = [
-  "Show overdue leads",
-  "SUV leads without test drive",
-  "Run my dealership summary",
+  "Show SUV leads without a test drive",
+  "Check Rachit's booking",
+  "Today's summary",
 ];
 
 const CUSTOMER_CHIPS = [
@@ -48,6 +54,12 @@ interface SavitarFloatingHudProps {
   mode: "workspace" | "customer";
 }
 
+/**
+ * Adaptive 3-Form Morphing Agent Savitar anchored at bottom-right:
+ *  - Form A (standby): Compact pill with 56px live reactor core
+ *  - Form B (expanded): 400px HUD with 180x180 Obsidian Precision Stage
+ *  - Form C (ribbon): 360x68 Active Co-Pilot Acoustic Ribbon while acting/speaking
+ */
 export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode {
   const navigate = useNavigate();
   const location = useLocation();
@@ -56,6 +68,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
   const recognitionRef = useRef<RecognitionSession | null>(null);
   const micHandleRef = useRef<MicAmplitudeHandle | null>(null);
   const [micLevel, setMicLevel] = useState(0);
+  const [isCompactRibbon, setIsCompactRibbon] = useState(false);
 
   const actor = useAuthSessionStore((s) => s.actor);
   const hasAiInvoke = useAuthSessionStore((s) => s.hasPermission("ai.invoke"));
@@ -85,14 +98,23 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
   const speechAvailable = isSpeechRecognitionSupported();
   const stateBadge = STATE_DISPLAY_LABELS[coreState];
 
+  // Confirmation or blocked states always expand to Form B so safety gates are never hidden.
+  const activeForm: HudForm = !hudOpen
+    ? "standby"
+    : coreState === "confirmation" || coreState === "blocked" || !isCompactRibbon
+      ? "expanded"
+      : "ribbon";
+
   // Global Ctrl+K / Cmd+K wake shortcut
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setIsCompactRibbon(false);
         toggleHud();
         window.setTimeout(() => inputRef.current?.focus(), 40);
       } else if (event.key === "Escape" && hudOpen) {
+        setIsCompactRibbon(false);
         setHudOpen(false);
       }
     };
@@ -130,6 +152,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
 
   const handleStop = (): void => {
     stopAllAudio();
+    setIsCompactRibbon(false);
     resetInteraction();
   };
 
@@ -153,20 +176,22 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
 
   const executeCustomerSandboxPrompt = (text: string): void => {
     const lower = text.toLowerCase();
+    let reply = "Here are our inspected vehicles currently available at the showroom.";
     if (lower.includes("compare")) {
       navigate("/portal/vehicles");
-      setResponse("Showing available showroom cars. Select 2 or 3 vehicles to compare.", "acting");
+      reply = "Showing available cars. Pick 2 or 3 vehicles to compare.";
     } else if (lower.includes("contact") || lower.includes("support") || lower.includes("help")) {
       navigate("/portal/support");
-      setResponse("Opened dealership support so you can message our team directly.", "acting");
+      reply = "Opened showroom support so you can message our team directly.";
     } else if (lower.includes("enquir")) {
       navigate("/portal/enquiries");
-      setResponse("Showing your submitted dealership enquiries.", "acting");
+      reply = "Showing your submitted enquiries.";
     } else {
       navigate("/portal/vehicles");
-      setResponse("Here are our inspected vehicles currently available at the showroom.", "idle");
     }
-    speakIfEnabled(useSavitarStore.getState().lastResponseText);
+    setResponse(reply, "acting");
+    setIsCompactRibbon(true);
+    speakIfEnabled(reply);
   };
 
   const submitCommand = async (rawText: string): Promise<void> => {
@@ -174,6 +199,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
     if (!cleaned) return;
     stopAllAudio();
     setHudOpen(true);
+    setIsCompactRibbon(false);
 
     // Buyer Portal stays strictly sandboxed from staff ai.invoke endpoints.
     if (mode === "customer" || !hasAiInvoke) {
@@ -195,10 +221,11 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
       });
 
       if (response.blocked_reason) {
-        setBlocked(response.spoken_response_text || "Blocked by dealership safety rule.");
+        setBlocked(response.spoken_response_text || "Blocked by a dealership safety rule.");
         return;
       }
 
+      let dispatchedUiCommand = false;
       if (response.structured_command) {
         const outcome = dispatchSavitarCommand(response.structured_command, {
           navigate: (to) => navigate(to),
@@ -216,18 +243,24 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
           return;
         }
         if (outcome.status === "confirmation_required") {
+          setIsCompactRibbon(false);
           setResponse(response.spoken_response_text || outcome.summary, "confirmation");
           return;
         }
+        dispatchedUiCommand = outcome.status === "executed";
       }
 
       setResponse(response.spoken_response_text, "acting");
+      if (dispatchedUiCommand) {
+        // Auto-morph into Form C Acoustic Ribbon so staff watch the workspace update live.
+        setIsCompactRibbon(true);
+      }
       speakIfEnabled(response.spoken_response_text);
     } catch (caught) {
       if (isAppClientError(caught)) {
         setBlocked(caught.message);
       } else {
-        setBlocked("Savitar could not process that request. Try again.");
+        setBlocked("Savitar could not handle that request. Try again.");
       }
     }
   };
@@ -242,6 +275,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
     }
     stopAllAudio();
     setHudOpen(true);
+    setIsCompactRibbon(false);
     setCoreState("listening");
     micHandleRef.current = await startMicAmplitudeReader();
     const session = startSpeechRecognition({
@@ -271,7 +305,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
     if (!session) {
       micHandleRef.current?.stop();
       micHandleRef.current = null;
-      setBlocked("Voice input is unavailable in this browser. Type your command below.");
+      setBlocked("Voice input isn't available in this browser. Type your request below.");
       return;
     }
     recognitionRef.current = session;
@@ -283,55 +317,80 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
   };
 
   const chips = mode === "customer" ? CUSTOMER_CHIPS : WORKSPACE_CHIPS;
+  const title = mode === "customer" ? "Showroom Assistant" : "Agent Savitar";
 
   return (
-    <div className="savitar-fab-anchor" aria-label="Agent Savitar assistant">
-      {hudOpen ? (
-        <section className="savitar-hud-popover" aria-label="Agent Savitar HUD">
-          <header className="savitar-hud-head">
-            <SavitarReactorCore
-              state={coreState}
-              size={46}
-              reducedMotion={reducedMotion}
-              micLevel={micLevel}
-            />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <strong style={{ display: "block", font: "600 14px var(--font-family-display)" }}>
-                {mode === "customer" ? "Showroom Assistant" : "Agent Savitar"}
-              </strong>
-              <small style={{ display: "block", fontSize: "11px", color: "#9BE7F8" }}>
-                {stateBadge.label}
-                {actor?.tenant_id ? ` · Dealership #${actor.tenant_id}` : ""}
-              </small>
+    <div
+      className="savitar-fab-anchor"
+      data-form={activeForm}
+      aria-label={`${title} assistant`}
+    >
+      {/* Form B: Expanded JARVIS Command Stage (400px with 180x180 Obsidian Precision Stage) */}
+      {activeForm === "expanded" ? (
+        <section className="savitar-hud-stage-card" aria-label={`${title} command stage`}>
+          <header className="savitar-obsidian-stage">
+            <div className="savitar-stage-top">
+              <div>
+                <strong style={{ display: "block", font: "600 14px var(--font-family-display)" }}>
+                  {title}
+                </strong>
+                <small style={{ display: "block", fontSize: "11px", color: "#9BE7F8" }}>
+                  {stateBadge.label}
+                  {actor?.tenant_id ? ` · Dealership #${actor.tenant_id}` : ""}
+                </small>
+              </div>
+              <div style={{ display: "flex", gap: "6px" }}>
+                {coreState === "acting" || coreState === "speaking" ? (
+                  <button
+                    type="button"
+                    className="savitar-head-close"
+                    aria-label="Compact to acoustic ribbon"
+                    onClick={() => setIsCompactRibbon(true)}
+                  >
+                    <Icon name="minus" size={15} />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="savitar-head-close"
+                  aria-label="Minimize Savitar"
+                  onClick={() => {
+                    setIsCompactRibbon(false);
+                    setHudOpen(false);
+                  }}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              className="savitar-head-close"
-              aria-label="Minimize Savitar HUD"
-              onClick={() => setHudOpen(false)}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          </header>
 
-          <div className="savitar-hud-body">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+            <div className="savitar-stage-orb-wrap">
+              <SavitarReactorCore
+                state={coreState}
+                size={180}
+                reducedMotion={reducedMotion}
+                micLevel={micLevel}
+                label={`${title} status: ${stateBadge.label}`}
+              />
+            </div>
+
+            <div className="savitar-stage-controls">
               <StatusBadge label={stateBadge.label} tone={stateBadge.tone} />
               <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                 <select
                   aria-label="Voice language"
-                  className="savitar-lang-select"
+                  className="savitar-stage-lang"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}
                 >
                   <option value="en-IN">en-IN</option>
-                  <option value="hi-IN">hi-IN</option>
                   <option value="hinglish">Hinglish</option>
+                  <option value="hi-IN">hi-IN</option>
                 </select>
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  style={{ minHeight: "30px", padding: "0 8px", fontSize: "12px" }}
+                  className="savitar-head-close"
+                  style={{ width: "30px", height: "30px" }}
                   aria-pressed={ttsEnabled}
                   aria-label={ttsEnabled ? "Mute voice replies" : "Enable voice replies"}
                   onClick={() => {
@@ -343,7 +402,9 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
                 </button>
               </div>
             </div>
+          </header>
 
+          <div className="savitar-hud-body">
             {pendingConfirmation ? (
               <SavitarConfirmationCard
                 command={pendingConfirmation.command}
@@ -364,12 +425,24 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
               </div>
             )}
 
-            {coreState === "speaking" ? (
-              <button type="button" className="btn btn-danger btn-sm" onClick={handleStop}>
-                <Icon name="close" size={14} />
-                Stop speaking
-              </button>
-            ) : null}
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {coreState === "speaking" ? (
+                <button type="button" className="btn btn-danger btn-sm" onClick={handleStop}>
+                  <Icon name="close" size={14} />
+                  Stop speaking
+                </button>
+              ) : null}
+              {lastResponseText && coreState === "idle" ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => speakIfEnabled(lastResponseText)}
+                >
+                  <Icon name="speak" size={14} />
+                  Replay
+                </button>
+              ) : null}
+            </div>
 
             <form className="savitar-input-row" onSubmit={handleFormSubmit}>
               <input
@@ -380,7 +453,7 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
                 placeholder={
                   mode === "customer"
                     ? "Ask about available cars…"
-                    : "Type or edit voice transcript…"
+                    : "Edit transcript or type a request…"
                 }
                 value={transcriptDraft}
                 onChange={(e) => setTranscriptDraft(e.target.value)}
@@ -426,12 +499,13 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
 
             {mode === "workspace" ? (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", paddingTop: "2px" }}>
-                <span style={{ color: "var(--color-text-secondary)" }}>Proposes. You decide.</span>
+                <span style={{ color: "var(--color-text-secondary)" }}>Savitar drafts. You approve.</span>
                 <button
                   type="button"
                   className="savitar-link-btn"
                   onClick={() => {
                     setHudOpen(false);
+                    setIsCompactRibbon(false);
                     navigate("/workspace/savitar");
                   }}
                 >
@@ -443,34 +517,73 @@ export function SavitarFloatingHud({ mode }: SavitarFloatingHudProps): ReactNode
         </section>
       ) : null}
 
-      <button
-        type="button"
-        className="savitar-fab-trigger"
-        data-state={coreState}
-        aria-expanded={hudOpen}
-        aria-label={
-          mode === "customer"
-            ? "Open Showroom Assistant (Ctrl+K)"
-            : "Open Agent Savitar (Ctrl+K)"
-        }
-        onClick={() => {
-          toggleHud();
-          if (!hudOpen) {
+      {/* Form C: Active Co-Pilot Acoustic Ribbon (360px x 68px while acting/speaking) */}
+      {activeForm === "ribbon" ? (
+        <section className="savitar-acoustic-ribbon" aria-label={`${title} active ribbon`}>
+          <SavitarReactorCore
+            state={coreState}
+            size={54}
+            reducedMotion={reducedMotion}
+            micLevel={micLevel}
+          />
+          <div className="savitar-ribbon-mid">
+            <SavitarAcousticWave
+              state={coreState}
+              width={120}
+              height={26}
+              reducedMotion={reducedMotion}
+            />
+            <span className="savitar-ribbon-caption" aria-live="polite">
+              {lastResponseText}
+            </span>
+          </div>
+          <div className="savitar-ribbon-actions">
+            <button
+              type="button"
+              className="savitar-head-close"
+              aria-label="Expand Savitar"
+              onClick={() => setIsCompactRibbon(false)}
+            >
+              <Icon name="arrow-right" size={14} />
+            </button>
+            <button
+              type="button"
+              className="savitar-head-close"
+              aria-label="Stop Savitar"
+              onClick={handleStop}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Form A: Standby Pill (56px live reactor core) */}
+      {activeForm === "standby" ? (
+        <button
+          type="button"
+          className="savitar-fab-trigger"
+          data-state={coreState}
+          aria-expanded={false}
+          aria-label={`Open ${title} (Ctrl+K)`}
+          onClick={() => {
+            setIsCompactRibbon(false);
+            setHudOpen(true);
             window.setTimeout(() => inputRef.current?.focus(), 40);
-          }
-        }}
-      >
-        <SavitarReactorCore
-          state={coreState}
-          size={40}
-          reducedMotion={reducedMotion}
-          micLevel={micLevel}
-        />
-        <span className="savitar-fab-label">
-          <strong>{mode === "customer" ? "Assistant" : "Savitar"}</strong>
-          <small>{stateBadge.label} · Ctrl+K</small>
-        </span>
-      </button>
+          }}
+        >
+          <SavitarReactorCore
+            state={coreState}
+            size={56}
+            reducedMotion={reducedMotion}
+            micLevel={micLevel}
+          />
+          <span className="savitar-fab-label">
+            <strong>{title}</strong>
+            <small>Speak or press Ctrl+K</small>
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }

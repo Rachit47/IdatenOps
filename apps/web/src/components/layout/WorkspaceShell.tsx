@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { BrandMark, Icon, type IconName } from "@/components/icons/Icon";
+import { BlueprintAmbientField } from "@/components/ui/BlueprintAmbientField";
 import { SavitarFloatingHud } from "@/components/savitar/SavitarFloatingHud";
 import { authenticationApi } from "@/lib/api/endpoints/authenticationApi";
 import { formatLabel, IDENTITY_TYPE_LABELS } from "@/lib/formatters/labels";
@@ -61,7 +62,8 @@ export function WorkspaceShell(): ReactNode {
   };
 
   return (
-    <div className="workspace-shell">
+    <div className="workspace-shell" data-reduced-motion={reducedMotion ? "true" : undefined}>
+      <BlueprintAmbientField scene="dealership" reducedMotion={reducedMotion} />
       <aside className="workspace-sidebar" aria-label="Workspace navigation">
         <NavLink to="/workspace/leads" className="brand-lockup" style={{ fontSize: "18px" }}>
           <BrandMark brand="idatenops" size={34} />

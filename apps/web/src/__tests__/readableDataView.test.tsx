@@ -13,8 +13,8 @@ describe("ReadableDataView", () => {
     expect(view.getByText("Published to buyer portal")).toBeInTheDocument();
     expect(view.getByText("No")).toBeInTheDocument();
     expect(view.getByText("Yes")).toBeInTheDocument();
-    expect(view.getByText("needs_review")).toBeInTheDocument();
-    expect(view.getByText("passed")).toBeInTheDocument();
+    expect(view.getByText("Needs review")).toBeInTheDocument();
+    expect(view.getByText("Passed")).toBeInTheDocument();
     expect(view.container.textContent).not.toContain("{");
   });
 

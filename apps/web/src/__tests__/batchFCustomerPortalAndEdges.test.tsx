@@ -57,7 +57,7 @@ describe("Batch F Customer Portal & edge states", () => {
         location_id: 1,
         make: "Tata",
         model_name: "Nexon EV",
-        variant: "Empowered",
+        variant: "SX",
         fuel_type: "electric",
         transmission: "automatic",
         body_type: "suv",
