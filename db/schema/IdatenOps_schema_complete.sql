@@ -250,7 +250,7 @@ CREATE TABLE permission_sets (
   PRIMARY KEY (permission_set_id),
   UNIQUE KEY uq_perm_set_scope_code (tenant_scope_key, set_code),
   CONSTRAINT fk_perm_set_tenant FOREIGN KEY (tenant_id)
-    REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT
+    REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE permission_set_grants (
@@ -940,7 +940,7 @@ CREATE TABLE savitar_memory_entries (
   CONSTRAINT fk_mem_tenant FOREIGN KEY (tenant_id)
     REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT fk_mem_user FOREIGN KEY (user_id)
-    REFERENCES user_accounts(user_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    REFERENCES user_accounts(user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_mem_scope CHECK (memory_scope IN ('session','business'))
 ) ENGINE=InnoDB;
 

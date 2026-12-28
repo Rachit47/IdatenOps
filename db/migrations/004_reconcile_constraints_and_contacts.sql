@@ -88,7 +88,7 @@ ALTER TABLE savitar_sessions
 
 ALTER TABLE savitar_memory_entries
   ADD CONSTRAINT fk_mem_user FOREIGN KEY (user_id)
-    REFERENCES user_accounts(user_id) ON DELETE CASCADE ON UPDATE RESTRICT;
+    REFERENCES user_accounts(user_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 ALTER TABLE audit_logs
   ADD KEY ix_audit_tenant_actor_time (tenant_id, actor_type, created_at);

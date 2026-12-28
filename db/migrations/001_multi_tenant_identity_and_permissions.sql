@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS permission_sets (
   PRIMARY KEY (permission_set_id),
   UNIQUE KEY uq_permission_set_tenant_code (tenant_id, set_code),
   CONSTRAINT fk_perm_set_tenant FOREIGN KEY (tenant_id)
-    REFERENCES tenants(tenant_id) ON DELETE CASCADE ON UPDATE RESTRICT
+    REFERENCES tenants(tenant_id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS permission_set_grants (
