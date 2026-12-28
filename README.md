@@ -1,5 +1,5 @@
 # Idaten Ops
-### Multi-Tenant Dealership SaaS with Bounded-Autonomy AI
+### AI-Assisted Multi-Tenant SaaS for Pre-Owned Automotive Retail
 
 **Recover missed leads. Make every next step count.**
 
