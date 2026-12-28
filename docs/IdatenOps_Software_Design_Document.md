@@ -2,7 +2,8 @@
 
 ## Software Design Document
 
-**Product:** Multi-Tenant Dealership SaaS for Pre-owned Automotive Retail
+**Product:** AI-Assisted Multi-Tenant SaaS for Pre-Owned Automotive Retail
+
 **Tagline:** Recover missed leads. Make every next step count.
 
 ## Introduction
