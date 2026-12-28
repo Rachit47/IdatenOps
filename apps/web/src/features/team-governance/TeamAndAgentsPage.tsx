@@ -345,7 +345,7 @@ export function TeamAndAgentsPage(): ReactNode {
           <div className="surface-card" style={{ padding: "18px", display: "grid", gap: "10px" }}>
             <strong style={{ fontSize: "15px" }}>Account Activation Control</strong>
             <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)" }}>
-              Deactivating a staff account immediately revokes all active sessions. Full user directory listing is not yet exposed on <span className="mono">/api/v1/*</span>.
+              Deactivating a staff account immediately revokes all active sessions. Enter a User ID below to activate or deactivate an account.
             </p>
             {canManageUsers ? (
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>

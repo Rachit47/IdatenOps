@@ -48,7 +48,10 @@ class DealershipService:
         """
         if self._auth_repo is None:
             raise RuntimeError("AuthRepository is required for dealership registration.")
-        pw_hash = hash_password(payload.owner_password)
+        try:
+            pw_hash = hash_password(payload.owner_password)
+        except ValueError as exc:
+            raise ValidationAppError(str(exc)) from exc
         tenant_id = self._repo.create_tenant(
             tenant_code=payload.tenant_code,
             display_name=payload.display_name,

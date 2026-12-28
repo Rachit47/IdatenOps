@@ -348,7 +348,7 @@ export function TestDriveSchedulePage(): ReactNode {
               <StatusBadge label="Human only" tone="warning" icon="shield-check" />
             </div>
             <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)" }}>
-              Physical check-out, return, completion, and no-show updates require a human staff member. Full calendar slot listing is not yet exposed on v1.
+              Physical check-out, return, completion, and no-show updates require a human staff member. Look up a booking by ID below.
             </p>
             <label className="field">
               <span>Booking ID</span>

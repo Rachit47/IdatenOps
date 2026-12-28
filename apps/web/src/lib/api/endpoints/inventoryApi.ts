@@ -86,4 +86,17 @@ export const inventoryApi = {
       },
     );
   },
+
+  updatePublicationStatus(
+    listingId: number,
+    isPublished: boolean,
+  ): Promise<VehicleListingRecord> {
+    return apiRequest<VehicleListingRecord>(
+      `/api/v1/inventory/listings/${listingId}/publish`,
+      {
+        method: "PATCH",
+        body: { is_published: isPublished },
+      },
+    );
+  },
 };

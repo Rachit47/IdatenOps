@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from typing import Any, Protocol
+from uuid import uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -88,6 +89,9 @@ class AuthRepository(Protocol):
         self, *, user_id: int, permission_codes: list[str], granted_by_user_id: int
     ) -> None: ...
     def assign_location(self, *, user_id: int, location_id: int) -> None: ...
+    def ensure_customer_prospect(
+        self, *, tenant_id: int, email: str, display_name: str
+    ) -> int: ...
     def get_ai_agent_identity(
         self, *, tenant_id: int, agent_code: str
     ) -> AIAgentIdentityConfig | None: ...
@@ -421,6 +425,57 @@ class MySQLAuthRepository:
             ),
             {"uid": user_id, "loc": location_id},
         )
+
+    def ensure_customer_prospect(
+        self, *, tenant_id: int, email: str, display_name: str
+    ) -> int:
+        """Return an unlinked matching prospect in the tenant, or create one."""
+        normalized_email = email.strip().lower()
+        existing_id = self._session.execute(
+            text(
+                """
+                SELECT p.prospect_id
+                FROM prospects p
+                LEFT JOIN user_accounts u ON u.linked_prospect_id = p.prospect_id
+                WHERE p.tenant_id = :tid
+                  AND LOWER(p.email) = LOWER(:email)
+                  AND u.user_id IS NULL
+                ORDER BY p.prospect_id ASC
+                LIMIT 1
+                """
+            ),
+            {"tid": tenant_id, "email": normalized_email},
+        ).scalar_one_or_none()
+        if existing_id is not None:
+            return int(existing_id)
+
+        city = self._session.execute(
+            text("SELECT primary_city FROM tenants WHERE tenant_id = :tid"),
+            {"tid": tenant_id},
+        ).scalar_one_or_none()
+        prospect_city = str(city).strip()[:100] if city and str(city).strip() else "Unspecified"
+        prospect_code = f"PROS-{uuid4().hex[:12].upper()}"
+        res = self._session.execute(
+            text(
+                """
+                INSERT INTO prospects (
+                    tenant_id, prospect_code, display_name, email, city,
+                    preferred_contact_channel, contact_permission
+                ) VALUES (
+                    :tid, :code, :display_name, :email, :city,
+                    'unknown', 'unknown'
+                )
+                """
+            ),
+            {
+                "tid": tenant_id,
+                "code": prospect_code,
+                "display_name": display_name.strip()[:120],
+                "email": normalized_email,
+                "city": prospect_city,
+            },
+        )
+        return int(res.lastrowid)
 
     def get_ai_agent_identity(
         self, *, tenant_id: int, agent_code: str

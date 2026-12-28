@@ -6,12 +6,19 @@ interface ErrorBannerProps {
   error: AppClientError | null | undefined;
   onRetry?: () => void;
   fallbackTitle?: string;
+  showFieldErrors?: boolean;
+}
+
+function formatFieldLabel(field: string): string {
+  const spaced = field.replace(/[_.]+/g, " ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : "Field";
 }
 
 export function ErrorBanner({
   error,
   onRetry,
   fallbackTitle,
+  showFieldErrors = true,
 }: ErrorBannerProps): ReactNode {
   const [copied, setCopied] = useState(false);
   if (!error) return null;
@@ -37,6 +44,15 @@ export function ErrorBanner({
         <div>
           <strong style={{ display: "block" }}>{fallbackTitle ?? error.title}</strong>
           <span>{error.message}</span>
+          {showFieldErrors && error.fieldErrors.length > 0 ? (
+            <ul style={{ margin: "6px 0 0", paddingLeft: "18px", fontSize: "13px" }}>
+              {error.fieldErrors.map((issue, idx) => (
+                <li key={`${issue.field}-${idx}`}>
+                  <strong>{formatFieldLabel(issue.field)}:</strong> {issue.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {error.requestId ? (
             <div style={{ marginTop: "6px", fontSize: "12px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <span className="mono">Ref: {error.requestId}</span>

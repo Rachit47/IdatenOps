@@ -73,6 +73,14 @@ UPDATE_INSPECTION_STATUS_SQL = text(
     """
 )
 
+UPDATE_PUBLICATION_STATUS_SQL = text(
+    """
+    UPDATE vehicle_listings
+    SET is_published = :is_published
+    WHERE tenant_id = :tenant_id AND listing_id = :listing_id
+    """
+)
+
 LIST_MEDIA_SQL = text(
     """
     SELECT * FROM vehicle_media
@@ -270,6 +278,18 @@ class MySQLInventoryRepository:
         self._session.execute(
             UPDATE_INSPECTION_STATUS_SQL,
             {"tenant_id": tenant_id, "listing_id": listing_id, "new_status": new_status.value},
+        )
+        updated = self.get_listing(tenant_id=tenant_id, listing_id=listing_id)
+        if updated is None:
+            raise RuntimeError("Updated listing could not be reloaded.")
+        return updated
+
+    def update_publication_status(
+        self, *, tenant_id: int, listing_id: int, is_published: bool
+    ) -> VehicleListingView:
+        self._session.execute(
+            UPDATE_PUBLICATION_STATUS_SQL,
+            {"tenant_id": tenant_id, "listing_id": listing_id, "is_published": bool(is_published)},
         )
         updated = self.get_listing(tenant_id=tenant_id, listing_id=listing_id)
         if updated is None:

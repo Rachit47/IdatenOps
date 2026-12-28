@@ -197,7 +197,7 @@ export function CommsAndSupportPage(): ReactNode {
 
       <div className="alert-banner alert-banner-info" style={{ marginBottom: "16px" }}>
         <span>
-          Template directory, opt-out registry list, and staff support ticket queue are not yet exposed on <span className="mono">/api/v1/*</span>. You can dispatch approved templates, record opt-outs, and inspect any buyer’s message history below.
+          Send approved messages, record customer opt-outs, and review any buyer’s message history below.
         </span>
       </div>
 

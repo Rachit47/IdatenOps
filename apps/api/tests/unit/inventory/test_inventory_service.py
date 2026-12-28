@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 
 from idatenops.auth.auth_models import AuthenticatedActor, IdentityType
-from idatenops.infrastructure.errors import ConflictError
+from idatenops.infrastructure.errors import ConflictError, ValidationAppError
 from idatenops.inventory.inventory_models import (
     InventorySearchParams,
     VehicleListingView,
@@ -61,6 +61,10 @@ def test_inventory_public_projection_and_checkout_guard():
             i = self.items[listing_id].model_copy(update={"inspection_status": new_status})
             self.items[listing_id] = i
             return i
+        def update_publication_status(self, *, tenant_id, listing_id, is_published):
+            i = self.items[listing_id].model_copy(update={"is_published": is_published})
+            self.items[listing_id] = i
+            return i
         def list_media(self, *, tenant_id, listing_id, public_only=False):
             return [VehicleMediaRecord(media_id=1, listing_id=listing_id, media_type="photo", storage_key=f"img/{listing_id}.jpg", mime_type="image/jpeg", size_bytes=100, is_public=True)]
         def has_active_checkout(self, *, tenant_id, listing_id): return listing_id in self.checked_out
@@ -83,3 +87,18 @@ def test_inventory_public_projection_and_checkout_guard():
     assert public[0].photo_keys == ("img/2.jpg",)
     assert not hasattr(public[0], "age_days")
     assert [a.listing_id for a in svc.find_alternatives(ctx, exclude_listing_id=1, body_type="SUV")] == [2]
+
+    # Publishing guard: reserved or uninspected listings cannot be published.
+    with pytest.raises(ValidationAppError, match="Only available vehicles"):
+        svc.set_publication(ctx, listing_id=1, is_published=True)
+
+    svc.update_inspection(ctx, listing_id=2, new_status=InspectionStatus.NEEDS_REVIEW)
+    with pytest.raises(ValidationAppError, match="pass showroom inspection"):
+        svc.set_publication(ctx, listing_id=2, is_published=True)
+
+    svc.update_inspection(ctx, listing_id=2, new_status=InspectionStatus.PASSED)
+    published = svc.set_publication(ctx, listing_id=2, is_published=True)
+    assert published.is_published is True
+
+    unpublished = svc.set_publication(ctx, listing_id=2, is_published=False)
+    assert unpublished.is_published is False

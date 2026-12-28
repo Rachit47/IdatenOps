@@ -44,6 +44,9 @@ class InventoryRepository(Protocol):
     def update_inspection_status(
         self, *, tenant_id: int, listing_id: int, new_status: InspectionStatus
     ) -> VehicleListingView: ...
+    def update_publication_status(
+        self, *, tenant_id: int, listing_id: int, is_published: bool
+    ) -> VehicleListingView: ...
     def list_media(self, *, tenant_id: int, listing_id: int, public_only: bool = False) -> list[VehicleMediaRecord]: ...
     def has_active_checkout(self, *, tenant_id: int, listing_id: int) -> bool: ...
 
@@ -222,6 +225,35 @@ class InventoryService:
                 target_id=listing_id,
                 before_state={"inspection_status": item.inspection_status.value},
                 after_state={"inspection_status": new_status.value},
+            )
+        return updated
+
+    def set_publication(
+        self, ctx: TenantContext, *, listing_id: int, is_published: bool
+    ) -> VehicleListingView:
+        item = self.get_listing(ctx, listing_id)
+        if is_published == item.is_published:
+            return item
+        if is_published:
+            if item.listing_status is not ListingStatus.AVAILABLE:
+                raise ValidationAppError(
+                    "Only available vehicles can be published to the buyer portal."
+                )
+            if item.inspection_status is not InspectionStatus.PASSED:
+                raise ValidationAppError(
+                    "Vehicle must pass showroom inspection before it can be published to the buyer portal."
+                )
+        updated = self._repo.update_publication_status(
+            tenant_id=ctx.tenant_id, listing_id=listing_id, is_published=is_published
+        )
+        if self._audit:
+            self._audit.record(
+                ctx=ctx,
+                action_name="vehicle_publication_updated",
+                target_type="vehicle_listing",
+                target_id=listing_id,
+                before_state={"is_published": item.is_published},
+                after_state={"is_published": is_published},
             )
         return updated
 

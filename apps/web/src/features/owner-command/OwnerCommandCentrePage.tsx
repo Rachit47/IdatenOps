@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { KeyValueList } from "@/components/ui/ReadableDataView";
 import { SkeletonTable } from "@/components/ui/SkeletonTable";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { ownerAndGovernanceApi } from "@/lib/api/endpoints/ownerAndGovernanceApi";
@@ -356,7 +357,7 @@ export function OwnerCommandCentrePage(): ReactNode {
             <StatusBadge label="Global metrics" tone="agent" />
           </div>
           {metricsQuery.data ? (
-            <pre className="json-diff-box">{JSON.stringify(metricsQuery.data, null, 2)}</pre>
+            <KeyValueList data={metricsQuery.data} emptyLabel="No runtime telemetry recorded yet." />
           ) : (
             <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)" }}>
               Loading platform telemetry…

@@ -305,6 +305,13 @@ class AuthService:
             raise ValidationAppError(str(exc)) from exc
         if self._repo.mark_invitation_accepted(int(inv["invitation_id"]), at_utc=now) is False:
             raise AuthenticationError("Invitation is invalid or already used.", error_code="invitation_invalid")
+        linked_prospect_id: int | None = None
+        if identity_type is IdentityType.CUSTOMER:
+            linked_prospect_id = self._repo.ensure_customer_prospect(
+                tenant_id=inv_tenant_id,
+                email=email,
+                display_name=display_name,
+            )
         try:
             user_id = self._repo.create_user(
                 tenant_id=inv_tenant_id,
@@ -312,6 +319,7 @@ class AuthService:
                 email=email,
                 display_name=display_name,
                 password_hash=pw_hash,
+                linked_prospect_id=linked_prospect_id,
             )
         except IntegrityError as exc:
             raise ConflictError("An account with this email already exists in this dealership.") from exc

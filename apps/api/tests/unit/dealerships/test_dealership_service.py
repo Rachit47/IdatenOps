@@ -132,3 +132,30 @@ def test_same_owner_email_can_register_multiple_dealerships():
         )
     )
     assert t1 != t2 and u1 != u2
+
+
+def test_register_dealership_rejects_weak_password_with_validation_error():
+    class FakeDealerRepo:
+        def create_tenant(self, **_kw): raise AssertionError("Must not create tenant on weak password")
+        def get_tenant(self, _tenant_id): return None
+        def update_settings(self, **_kw): pass
+        def create_location(self, **_kw): return 1
+        def list_locations(self, **_kw): return []
+        def create_team(self, **_kw): return 1
+        def assign_user_to_team(self, **_kw): return True
+        def list_teams(self, **_kw): return []
+
+    class FakeAuthRepo:
+        def create_user(self, **_kw): raise AssertionError("Must not create user on weak password")
+
+    svc = DealershipService(FakeDealerRepo(), auth_repo=FakeAuthRepo())
+    with pytest.raises(ValidationAppError, match="mix letters with digits or symbols"):
+        svc.register_dealership(
+            DealershipRegisterRequest(
+                tenant_code="WEAK1",
+                display_name="Weak Password Motors",
+                owner_email="weak@example.com",
+                owner_display_name="Owner",
+                owner_password="allletterspassword",
+            )
+        )

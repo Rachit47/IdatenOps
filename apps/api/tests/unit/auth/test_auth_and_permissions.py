@@ -40,10 +40,32 @@ TEST_SECRET = "test-jwt-secret-key-at-least-32-chars-long!!"
 class InMemoryAuthRepo:
     def __init__(self) -> None:
         self.users: dict[int, UserAccountRecord] = {}
+        self.prospects: dict[int, dict] = {}
         self.sessions: dict[str, dict] = {}
         self.invitations: dict[str, dict] = {}
         self.resets: dict[str, dict] = {}
         self._next_id = 1
+
+    def ensure_customer_prospect(
+        self, *, tenant_id: int, email: str, display_name: str
+    ) -> int:
+        linked_ids = {
+            u.linked_prospect_id
+            for u in self.users.values()
+            if u.linked_prospect_id is not None
+        }
+        normalized = email.strip().lower()
+        for pid, p in sorted(self.prospects.items()):
+            if p["tenant_id"] == tenant_id and p["email"].lower() == normalized and pid not in linked_ids:
+                return pid
+        pid = self._alloc()
+        self.prospects[pid] = {
+            "prospect_id": pid,
+            "tenant_id": tenant_id,
+            "email": normalized,
+            "display_name": display_name,
+        }
+        return pid
 
     def _alloc(self) -> int:
         val = self._next_id
@@ -359,6 +381,80 @@ def test_invitation_and_password_reset_revoke_sessions():
         svc.refresh(refresh_token=tokens.refresh_token)
     tokens2, _ = svc.login(email="admin@t9.test", password="BrandNewAdminPass#3")
     assert tokens2.access_token
+
+
+def test_accept_customer_invitation_creates_and_links_prospect():
+    repo = InMemoryAuthRepo()
+    now = datetime.now(timezone.utc)
+    owner_id = repo.create_user(
+        tenant_id=5,
+        identity_type=IdentityType.DEALERSHIP_OWNER,
+        email="owner@t5.test",
+        display_name="Owner T5",
+        password_hash=hash_password("OwnerStrongPass#1"),
+    )
+    owner = build_actor_from_user(repo.get_user_by_id(owner_id))
+    svc = AuthService(repo, jwt_secret_key=TEST_SECRET, clock=lambda: now)
+
+    _, inv_token = svc.create_invitation(
+        inviter=owner,
+        tenant_id=5,
+        email="buyer@t5.test",
+        identity_type=IdentityType.CUSTOMER,
+        permission_codes=[],
+    )
+    profile = svc.accept_invitation(
+        token=inv_token, display_name="Buyer One", password="BuyerStrongPass#2"
+    )
+    assert profile.identity_type is IdentityType.CUSTOMER
+    assert profile.linked_prospect_id is not None
+    assert repo.prospects[profile.linked_prospect_id]["tenant_id"] == 5
+    assert repo.prospects[profile.linked_prospect_id]["email"] == "buyer@t5.test"
+
+    tokens, logged_in = svc.login(email="buyer@t5.test", password="BuyerStrongPass#2")
+    assert logged_in.linked_prospect_id == profile.linked_prospect_id
+    actor = actor_from_token_payload(
+        decode_token(tokens.access_token, secret_key=TEST_SECRET)
+    )
+    assert actor.linked_prospect_id == profile.linked_prospect_id
+
+
+def test_accept_customer_invitation_reuses_unlinked_prospect_same_tenant_only():
+    repo = InMemoryAuthRepo()
+    now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+    repo.prospects[77] = {
+        "prospect_id": 77,
+        "tenant_id": 99,
+        "email": "existing@buyer.test",
+        "display_name": "Other Tenant Buyer",
+    }
+    repo.prospects[88] = {
+        "prospect_id": 88,
+        "tenant_id": 5,
+        "email": "existing@buyer.test",
+        "display_name": "Same Tenant Buyer",
+    }
+    owner_id = repo.create_user(
+        tenant_id=5,
+        identity_type=IdentityType.DEALERSHIP_OWNER,
+        email="owner@t5.test",
+        display_name="Owner T5",
+        password_hash=hash_password("OwnerStrongPass#1"),
+    )
+    owner = build_actor_from_user(repo.get_user_by_id(owner_id))
+    svc = AuthService(repo, jwt_secret_key=TEST_SECRET, clock=lambda: now)
+
+    _, inv_token = svc.create_invitation(
+        inviter=owner,
+        tenant_id=5,
+        email="existing@buyer.test",
+        identity_type=IdentityType.CUSTOMER,
+        permission_codes=[],
+    )
+    profile = svc.accept_invitation(
+        token=inv_token, display_name="Existing Buyer", password="BuyerStrongPass#2"
+    )
+    assert profile.linked_prospect_id == 88
 
 
 def test_same_email_isolated_across_tenants_on_login_and_reset():

@@ -10,6 +10,21 @@ import type { AppClientError } from "@/types/api";
 
 type AuthTab = "sign-in" | "register" | "invite" | "reset";
 
+const TAB_FIELD_NAMES: Record<AuthTab, ReadonlySet<string>> = {
+  "sign-in": new Set(["email", "password", "tenant_id"]),
+  register: new Set([
+    "tenant_code",
+    "display_name",
+    "primary_city",
+    "primary_state",
+    "owner_display_name",
+    "owner_email",
+    "owner_password",
+  ]),
+  invite: new Set(["token", "display_name", "password"]),
+  reset: new Set(["email", "tenant_id", "token", "new_password"]),
+};
+
 function sanitizeNextPath(rawNext: string | null, isCustomer: boolean): string {
   const defaultPath = isCustomer ? "/portal" : "/workspace/leads";
   if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
@@ -170,6 +185,19 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
     setIsSubmitting(true);
     try {
       const parsedTenantId = resetTenantId.trim() ? Number(resetTenantId.trim()) : undefined;
+      if (parsedTenantId !== undefined && (!Number.isInteger(parsedTenantId) || parsedTenantId <= 0)) {
+        setError({
+          status: 422,
+          code: "validation_error",
+          title: "Invalid dealership ID",
+          message: "Dealership ID must be a positive whole number.",
+          requestId: null,
+          retryAfterSeconds: null,
+          fieldErrors: [{ field: "tenant_id", message: "Enter a positive number." }],
+          isNetworkError: false,
+        });
+        return;
+      }
       const result = await authenticationApi.requestPasswordReset({
         email: resetEmail.trim(),
         tenant_id: parsedTenantId,
@@ -302,7 +330,12 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
 
           {error ? (
             <div style={{ marginBottom: "14px" }}>
-              <ErrorBanner error={error} />
+              <ErrorBanner
+                error={error}
+                showFieldErrors={error.fieldErrors.some(
+                  (issue) => !TAB_FIELD_NAMES[activeTab].has(issue.field),
+                )}
+              />
             </div>
           ) : null}
 
@@ -378,9 +411,11 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={tenantCode}
                     onChange={(e) => setTenantCode(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("tenant_code"))}
                     placeholder="DELHI01"
                     required
                   />
+                  {getFieldError("tenant_code") ? <span className="field-error">{getFieldError("tenant_code")}</span> : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="reg-name">
@@ -391,9 +426,11 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={dealershipName}
                     onChange={(e) => setDealershipName(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("display_name"))}
                     placeholder="Apex Pre-Owned Motors"
                     required
                   />
+                  {getFieldError("display_name") ? <span className="field-error">{getFieldError("display_name")}</span> : null}
                 </div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
@@ -404,8 +441,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={primaryCity}
                     onChange={(e) => setPrimaryCity(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("primary_city"))}
                     placeholder="Gurugram"
                   />
+                  {getFieldError("primary_city") ? <span className="field-error">{getFieldError("primary_city")}</span> : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="reg-state">State</label>
@@ -414,8 +453,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={primaryState}
                     onChange={(e) => setPrimaryState(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("primary_state"))}
                     placeholder="Haryana"
                   />
+                  {getFieldError("primary_state") ? <span className="field-error">{getFieldError("primary_state")}</span> : null}
                 </div>
               </div>
               <div className="field-group">
@@ -425,8 +466,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input"
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("owner_display_name"))}
                   required
                 />
+                {getFieldError("owner_display_name") ? <span className="field-error">{getFieldError("owner_display_name")}</span> : null}
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="reg-owner-email">Owner email</label>
@@ -436,8 +479,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input"
                   value={ownerEmail}
                   onChange={(e) => setOwnerEmail(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("owner_email"))}
                   required
                 />
+                {getFieldError("owner_email") ? <span className="field-error">{getFieldError("owner_email")}</span> : null}
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="reg-owner-password">
@@ -450,8 +495,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input"
                   value={ownerPassword}
                   onChange={(e) => setOwnerPassword(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("owner_password"))}
                   required
                 />
+                {getFieldError("owner_password") ? <span className="field-error">{getFieldError("owner_password")}</span> : null}
               </div>
               <button type="submit" className="btn btn-primary btn-full" disabled={isSubmitting}>
                 {isSubmitting ? "Creating workspace…" : "Create dealership workspace"}
@@ -468,8 +515,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input mono"
                   value={inviteToken}
                   onChange={(e) => setInviteToken(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("token"))}
                   required
                 />
+                {getFieldError("token") ? <span className="field-error">{getFieldError("token")}</span> : null}
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="inv-name">Your full name</label>
@@ -478,8 +527,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input"
                   value={inviteDisplayName}
                   onChange={(e) => setInviteDisplayName(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("display_name"))}
                   required
                 />
+                {getFieldError("display_name") ? <span className="field-error">{getFieldError("display_name")}</span> : null}
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="inv-password">
@@ -492,8 +543,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                   className="field-input"
                   value={invitePassword}
                   onChange={(e) => setInvitePassword(e.target.value)}
+                  aria-invalid={Boolean(getFieldError("password"))}
                   required
                 />
+                {getFieldError("password") ? <span className="field-error">{getFieldError("password")}</span> : null}
               </div>
               <button type="submit" className="btn btn-primary btn-full" disabled={isSubmitting}>
                 {isSubmitting ? "Activating account…" : "Activate account"}
@@ -512,8 +565,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("email"))}
                     required
                   />
+                  {getFieldError("email") ? <span className="field-error">{getFieldError("email")}</span> : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="reset-tenant-id">
@@ -526,7 +581,9 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={resetTenantId}
                     onChange={(e) => setResetTenantId(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("tenant_id"))}
                   />
+                  {getFieldError("tenant_id") ? <span className="field-error">{getFieldError("tenant_id")}</span> : null}
                 </div>
                 <button type="submit" className="btn btn-full" disabled={isSubmitting}>
                   Request reset link
@@ -543,8 +600,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input mono"
                     value={resetToken}
                     onChange={(e) => setResetToken(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("token"))}
                     required
                   />
+                  {getFieldError("token") ? <span className="field-error">{getFieldError("token")}</span> : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="reset-new-password">New password</label>
@@ -555,8 +614,10 @@ export function AuthenticationPage({ initialTab = "sign-in" }: { initialTab?: Au
                     className="field-input"
                     value={resetNewPassword}
                     onChange={(e) => setResetNewPassword(e.target.value)}
+                    aria-invalid={Boolean(getFieldError("new_password"))}
                     required
                   />
+                  {getFieldError("new_password") ? <span className="field-error">{getFieldError("new_password")}</span> : null}
                 </div>
                 <button type="submit" className="btn btn-primary btn-full" disabled={isSubmitting}>
                   Update password

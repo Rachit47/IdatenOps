@@ -76,6 +76,11 @@ class InspectionStatusUpdateRequest(BaseModel):
     inspection_status: InspectionStatus
 
 
+class ListingPublishUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_published: bool
+
+
 class TaskStatusUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     task_status: TaskStatus
@@ -202,6 +207,19 @@ def update_inspection_status(
     service: Annotated[InventoryService, Depends(get_inventory_service)],
 ) -> VehicleListingView:
     updated = service.update_inspection(ctx, listing_id=listing_id, new_status=body.inspection_status)
+    session.commit()
+    return updated
+
+
+@router.patch("/inventory/listings/{listing_id}/publish", response_model=VehicleListingView)
+def update_publication_status(
+    listing_id: Annotated[int, Path(gt=0)],
+    body: ListingPublishUpdateRequest,
+    ctx: Annotated[TenantContext, Depends(require_permission("inventory.write"))],
+    session: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[InventoryService, Depends(get_inventory_service)],
+) -> VehicleListingView:
+    updated = service.set_publication(ctx, listing_id=listing_id, is_published=body.is_published)
     session.commit()
     return updated
 

@@ -7,6 +7,7 @@ import { dispatchSavitarCommand } from "@/components/savitar/SavitarCommandDispa
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { KeyValueList } from "@/components/ui/ReadableDataView";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { assistantApi, type VoiceLanguage } from "@/lib/api/endpoints/assistantApi";
 import { ownerAndGovernanceApi } from "@/lib/api/endpoints/ownerAndGovernanceApi";
@@ -431,9 +432,7 @@ export function SavitarStudioPage(): ReactNode {
                         </button>
                       ) : null}
                     </div>
-                    <pre className="json-diff-box" style={{ maxHeight: "100px" }}>
-                      {JSON.stringify(entry.memory_value, null, 2)}
-                    </pre>
+                    <KeyValueList data={entry.memory_value} emptyLabel="No saved value." />
                     <span style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
                       Updated {formatDateTimeIst(entry.updated_at_utc)}
                     </span>

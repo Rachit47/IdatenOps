@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, act } from "@testing-library/react";
+import { render, act, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { AuthenticationPage } from "@/features/authentication/AuthenticationPage";
 import { CustomerPortalPage } from "@/features/customer-portal/CustomerPortalPage";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { authenticationApi } from "@/lib/api/endpoints/authenticationApi";
 import { customerPortalApi } from "@/lib/api/endpoints/customerPortalApi";
 import { mapHttpError, mapNetworkError } from "@/lib/api/errorMapper";
 import { useAuthSessionStore } from "@/stores/authSessionStore";
@@ -121,5 +123,42 @@ describe("Batch F Customer Portal & edge states", () => {
     const view = render(<ErrorBanner error={err409} />);
     expect(view.getByRole("alert")).toHaveTextContent("Vehicle currently out on test drive");
     expect(view.getByText(/Ref: req-409/)).toBeInTheDocument();
+  });
+
+  it("renders 422 field validation errors in ErrorBanner and inline on Accept Invite tab", async () => {
+    const err422 = mapHttpError(422, {
+      error: {
+        code: "validation_error",
+        message: "Request validation failed.",
+        request_id: "req-422",
+        details: [
+          { loc: ["body", "password"], msg: "String should have at least 10 characters", type: "string_too_short" },
+          { loc: ["body", "display_name"], msg: "String should have at least 1 character", type: "string_too_short" },
+        ],
+      },
+    });
+
+    const banner = render(<ErrorBanner error={err422} />);
+    expect(banner.getByText(/Password:/)).toBeInTheDocument();
+    expect(banner.getByText(/String should have at least 10 characters/)).toBeInTheDocument();
+    expect(banner.getByText(/Display name:/)).toBeInTheDocument();
+    banner.unmount();
+
+    const hiddenBanner = render(<ErrorBanner error={err422} showFieldErrors={false} />);
+    expect(hiddenBanner.queryByText(/Password:/)).not.toBeInTheDocument();
+    hiddenBanner.unmount();
+
+    vi.spyOn(authenticationApi, "acceptInvitation").mockRejectedValue(err422);
+    const page = renderWithProviders(<AuthenticationPage initialTab="invite" />);
+    fireEvent.change(page.getByLabelText("Invitation token"), { target: { value: "tok_1234567890123456" } });
+    fireEvent.change(page.getByLabelText("Your full name"), { target: { value: "" } });
+    fireEvent.change(page.getByLabelText(/Choose password/), { target: { value: "short1" } });
+    fireEvent.click(page.getByRole("button", { name: "Activate account" }));
+
+    await waitFor(() => {
+      expect(page.getByText("String should have at least 10 characters")).toBeInTheDocument();
+      expect(page.getByText("String should have at least 1 character")).toBeInTheDocument();
+      expect(page.getByLabelText(/Choose password/)).toHaveAttribute("aria-invalid", "true");
+    });
   });
 });

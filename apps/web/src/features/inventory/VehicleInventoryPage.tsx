@@ -165,6 +165,23 @@ export function VehicleInventoryPage(): ReactNode {
     onError: (err) => setActionError(asClientError(err)),
   });
 
+  const publishMutation = useMutation({
+    mutationFn: ({ listingId, isPublished }: { listingId: number; isPublished: boolean }) =>
+      inventoryApi.updatePublicationStatus(listingId, isPublished),
+    onSuccess: (updated) => {
+      setActionError(null);
+      setSelectedListing(updated);
+      void queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      pushToast({
+        title: updated.is_published
+          ? `${updated.stock_number} published to buyer portal`
+          : `${updated.stock_number} moved back to draft`,
+        tone: "success",
+      });
+    },
+    onError: (err) => setActionError(asClientError(err)),
+  });
+
   const resetCreateModal = (): void => {
     setCreateOpen(false);
     setStockNumber("");
@@ -509,6 +526,51 @@ export function VehicleInventoryPage(): ReactNode {
                         ))}
                       </select>
                     </label>
+
+                    <div style={{ display: "grid", gap: "6px" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 600 }}>Buyer portal visibility</span>
+                      {activeListing.is_published ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={publishMutation.isPending}
+                          onClick={() =>
+                            publishMutation.mutate({
+                              listingId: activeListing.listing_id,
+                              isPublished: false,
+                            })
+                          }
+                        >
+                          Unpublish (move to draft)
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={
+                              publishMutation.isPending ||
+                              activeListing.listing_status !== "available" ||
+                              activeListing.inspection_status !== "passed"
+                            }
+                            onClick={() =>
+                              publishMutation.mutate({
+                                listingId: activeListing.listing_id,
+                                isPublished: true,
+                              })
+                            }
+                          >
+                            Publish to buyer portal
+                          </button>
+                          {activeListing.listing_status !== "available" ||
+                          activeListing.inspection_status !== "passed" ? (
+                            <span style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
+                              Set status to Available and inspection to Passed to publish this vehicle.
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
 
                     {activeListing.listing_status === "checked_out" ? (
                       <div className="alert-banner alert-banner-warning" style={{ fontSize: "13px" }}>

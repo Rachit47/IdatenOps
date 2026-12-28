@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@/components/icons/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { StateDiffTable } from "@/components/ui/ReadableDataView";
 import { SkeletonTable } from "@/components/ui/SkeletonTable";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { proposalsAndAuditApi } from "@/lib/api/endpoints/proposalsAndAuditApi";
@@ -189,23 +190,8 @@ export function AgentActivityPage(): ReactNode {
                             <summary style={{ fontSize: "12px", cursor: "pointer", color: "var(--color-text-secondary)" }}>
                               View before / after changes
                             </summary>
-                            <div style={{ display: "grid", gap: "6px", marginTop: "6px" }}>
-                              {entry.before_state ? (
-                                <div>
-                                  <span style={{ fontSize: "11px", fontWeight: 600 }}>Before</span>
-                                  <pre className="json-diff-box">
-                                    {JSON.stringify(entry.before_state, null, 2)}
-                                  </pre>
-                                </div>
-                              ) : null}
-                              {entry.after_state ? (
-                                <div>
-                                  <span style={{ fontSize: "11px", fontWeight: 600 }}>After</span>
-                                  <pre className="json-diff-box">
-                                    {JSON.stringify(entry.after_state, null, 2)}
-                                  </pre>
-                                </div>
-                              ) : null}
+                            <div style={{ marginTop: "6px" }}>
+                              <StateDiffTable before={entry.before_state} after={entry.after_state} />
                             </div>
                           </details>
                         ) : null}

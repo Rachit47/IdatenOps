@@ -405,7 +405,7 @@ export function CustomerPortalPage(): ReactNode {
 
           <div className="alert-banner alert-banner-info" style={{ fontSize: "13px" }}>
             <span>
-              Saved shortlist, document upload, and direct self-service test-drive booking routes are not yet exposed on <span className="mono">/api/v1/customer/*</span>. Use <strong>Enquire</strong> above to request a test drive directly with the showroom.
+              Interested in a vehicle? Use <strong>Enquire</strong> on any listing to request a callback or showroom test drive.
             </span>
           </div>
         </div>

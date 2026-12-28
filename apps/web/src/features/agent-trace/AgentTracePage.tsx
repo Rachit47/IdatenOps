@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Icon } from "@/components/icons/Icon";
 import { SavitarReactorCore } from "@/components/savitar/SavitarReactorCore";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { KeyValueList } from "@/components/ui/ReadableDataView";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { streamAssistantEvents } from "@/lib/api/sseClient";
 import { formatDateTimeIst } from "@/lib/formatters/datetime";
@@ -196,11 +197,11 @@ export function AgentTracePage(): ReactNode {
                 {hasData ? (
                   <details style={{ marginTop: "6px" }}>
                     <summary style={{ fontSize: "12px", cursor: "pointer", color: "var(--color-text-secondary)" }}>
-                      Inspect structured payload
+                      View step details
                     </summary>
-                    <pre className="json-diff-box" style={{ marginTop: "6px" }}>
-                      {JSON.stringify(event.data, null, 2)}
-                    </pre>
+                    <div style={{ marginTop: "6px" }}>
+                      <KeyValueList data={event.data} emptyLabel="No extra details for this step." />
+                    </div>
                   </details>
                 ) : null}
               </article>
