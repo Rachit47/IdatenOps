@@ -2,7 +2,7 @@
 
 ## Software Design Document
 
-**Product:** AI-Powered Dealership Management Platform for Pre-Owned Automotive Retail  
+**Product:** Multi-Tenant Dealership SaaS for Pre-owned Automotive Retail
 **Tagline:** Recover missed leads. Make every next step count.
 
 ## Introduction
