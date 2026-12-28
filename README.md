@@ -1,5 +1,5 @@
 # Idaten Ops
-### AI-Powered Dealership Management Platform for Pre-Owned Automotive Retail
+### Multi-Tenant Dealership SaaS with Bounded-Autonomy AI
 
 **Recover missed leads. Make every next step count.**
 
